@@ -39,12 +39,31 @@ namespace MaterialLabelPrinter.App
         private FrameworkElement? _resizeElement;
         private Thumb? _resizeThumb;
         private string _resizeDirection = "";
+        private Rect _dragStart;
         private Rect _resizeStart;
-        private Point _dragOffset;
-        private bool _updatingUi;
+        private Point _dragStartMouse;
+        private Point _resizeStartMouse;
+        private int _updatingUiDepth;
+        private bool _isDraggingElement;
+        private bool _isResizingElement;
         private bool _syncingProfileSelection;
         private TemplateContentPart? _selectedContentPart;
         private readonly DynamicOrderRow _designPreviewRow = CreateDesignPreviewRow();
+
+        private bool IsUpdatingUi => _updatingUiDepth > 0;
+
+        private void BeginUiUpdate()
+        {
+            _updatingUiDepth++;
+        }
+
+        private void EndUiUpdate()
+        {
+            if (_updatingUiDepth > 0)
+            {
+                _updatingUiDepth--;
+            }
+        }
 
         public MainWindow()
         {
@@ -527,14 +546,14 @@ namespace MaterialLabelPrinter.App
 
         private void ContentPartsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_updatingUi) return;
+            if (IsUpdatingUi) return;
             _selectedContentPart = ContentPartsGrid.SelectedItem as TemplateContentPart;
             SyncContentPartPropertyUi(_selectedContentPart);
         }
 
         private void SyncContentPartPropertyUi(TemplateContentPart? part)
         {
-            _updatingUi = true;
+            BeginUiUpdate();
             try
             {
                 FieldPartEditorPanel.Visibility = Visibility.Collapsed;
@@ -554,7 +573,7 @@ namespace MaterialLabelPrinter.App
             }
             finally
             {
-                _updatingUi = false;
+                EndUiUpdate();
             }
         }
 
@@ -630,7 +649,7 @@ namespace MaterialLabelPrinter.App
 
         private void HideEmptyFieldsCheckBox_Changed(object sender, RoutedEventArgs e)
         {
-            if (_updatingUi) return;
+            if (IsUpdatingUi) return;
             _settingsService.HideEmptyFields = HideEmptyFieldsCheckBox.IsChecked == true;
             if (_currentDocument.Rows.Count > 0)
             {
@@ -790,6 +809,8 @@ namespace MaterialLabelPrinter.App
             _dragElement = null;
             _resizeElement = null;
             _resizeThumb = null;
+            _isDraggingElement = false;
+            _isResizingElement = false;
             ClearGuides();
             RenderTemplateEditor();
             ClearElementPropertyUi();
@@ -797,7 +818,7 @@ namespace MaterialLabelPrinter.App
 
         private void ElementProperty_Changed(object sender, EventArgs e)
         {
-            if (_updatingUi || _selectedElement == null) return;
+            if (IsUpdatingUi || _selectedElement == null || _isDraggingElement || _isResizingElement) return;
 
             if (ReferenceEquals(sender, FieldCombo))
             {
@@ -847,41 +868,54 @@ namespace MaterialLabelPrinter.App
             ClearGuides();
             SelectElement(model);
             _dragElement = element;
-            _dragOffset = e.GetPosition(element);
+            _dragStart = new Rect(model.X, model.Y, model.Width, model.Height);
+            _dragStartMouse = e.GetPosition(EditorCanvas);
+            _isDraggingElement = true;
             element.CaptureMouse();
             e.Handled = true;
         }
 
         private void Element_MouseMove(object sender, MouseEventArgs e)
         {
-            if (_dragElement == null || e.LeftButton != MouseButtonState.Pressed) return;
+            if (_dragElement == null || !_isDraggingElement || e.LeftButton != MouseButtonState.Pressed) return;
+            if (_dragElement.Tag is not TemplateElement element) return;
+
             var position = e.GetPosition(EditorCanvas);
-            var left = position.X - _dragOffset.X;
-            var top = position.Y - _dragOffset.Y;
-            left = Math.Max(0, Math.Min(EditorCanvas.Width - _dragElement.ActualWidth, left));
-            top = Math.Max(0, Math.Min(EditorCanvas.Height - _dragElement.ActualHeight, top));
-            Canvas.SetLeft(_dragElement, left);
-            Canvas.SetTop(_dragElement, top);
-            UpdateGuides((TemplateElement)_dragElement.Tag, left, top);
-            if (_dragElement.Tag is TemplateElement element)
-            {
-                element.X = Canvas.GetLeft(_dragElement);
-                element.Y = Canvas.GetTop(_dragElement);
-                DrawSelectionAdorner();
-            }
+            var left = _dragStart.X + position.X - _dragStartMouse.X;
+            var top = _dragStart.Y + position.Y - _dragStartMouse.Y;
+            left = Math.Max(0, Math.Min(EditorCanvas.Width - element.Width, left));
+            top = Math.Max(0, Math.Min(EditorCanvas.Height - element.Height, top));
+
+            var guided = UpdateGuides(element, left, top);
+            element.X = guided.X;
+            element.Y = guided.Y;
+            ClampElementBounds(element);
+            ApplyElementLayout(_dragElement, element, refreshContent: false);
+            UpdateSelectionAdornerPosition();
+            e.Handled = true;
         }
 
         private void Element_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
             if (_dragElement == null) return;
-            _dragElement.ReleaseMouseCapture();
+            if (_dragElement.IsMouseCaptured)
+            {
+                _dragElement.ReleaseMouseCapture();
+            }
+            if (_dragElement.Tag is TemplateElement element)
+            {
+                ClampElementBounds(element);
+                ApplyElementLayout(_dragElement, element, refreshContent: false);
+            }
             _dragElement = null;
+            _isDraggingElement = false;
             ClearGuides();
             if (_selectedElement != null)
             {
                 SyncSelectedElementUi(_selectedElement);
-                DrawSelectionAdorner();
+                UpdateSelectionAdornerPosition();
             }
+            e.Handled = true;
         }
 
         private void Element_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
@@ -899,16 +933,20 @@ namespace MaterialLabelPrinter.App
             _resizeThumb = thumb;
             _resizeDirection = Convert.ToString(thumb.Tag) ?? "";
             _resizeStart = new Rect(_selectedElement.X, _selectedElement.Y, _selectedElement.Width, _selectedElement.Height);
+            _resizeStartMouse = Mouse.GetPosition(EditorCanvas);
             _resizeElement = FindElementControl(_selectedElement);
-            _resizeThumb.CaptureMouse();
+            _isResizingElement = true;
             ClearGuides();
+            e.Handled = true;
         }
 
         private void ResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
         {
-            if (_selectedElement == null || _resizeThumb == null) return;
+            if (_selectedElement == null || _resizeThumb == null || !_isResizingElement) return;
             var minSize = 12.0;
             var position = Mouse.GetPosition(EditorCanvas);
+            var deltaX = position.X - _resizeStartMouse.X;
+            var deltaY = position.Y - _resizeStartMouse.Y;
             var x = _resizeStart.X;
             var y = _resizeStart.Y;
             var width = _resizeStart.Width;
@@ -917,23 +955,23 @@ namespace MaterialLabelPrinter.App
             if (_resizeDirection.Contains("W"))
             {
                 var right = _resizeStart.Right;
-                x = Math.Min(right - minSize, Math.Max(0, position.X));
+                x = Math.Min(right - minSize, Math.Max(0, _resizeStart.X + deltaX));
                 width = right - x;
             }
             if (_resizeDirection.Contains("E"))
             {
-                var right = Math.Max(_resizeStart.X + minSize, Math.Min(EditorCanvas.Width, position.X));
+                var right = Math.Max(_resizeStart.X + minSize, Math.Min(EditorCanvas.Width, _resizeStart.Right + deltaX));
                 width = right - _resizeStart.X;
             }
             if (_resizeDirection.Contains("N"))
             {
                 var bottom = _resizeStart.Bottom;
-                y = Math.Min(bottom - minSize, Math.Max(0, position.Y));
+                y = Math.Min(bottom - minSize, Math.Max(0, _resizeStart.Y + deltaY));
                 height = bottom - y;
             }
             if (_resizeDirection.Contains("S"))
             {
-                var bottom = Math.Max(_resizeStart.Y + minSize, Math.Min(EditorCanvas.Height, position.Y));
+                var bottom = Math.Max(_resizeStart.Y + minSize, Math.Min(EditorCanvas.Height, _resizeStart.Bottom + deltaY));
                 height = bottom - _resizeStart.Y;
             }
 
@@ -949,27 +987,31 @@ namespace MaterialLabelPrinter.App
             ClampElementBounds(_selectedElement);
             if (_resizeElement != null)
             {
-                _resizeElement.Width = _selectedElement.Width;
-                _resizeElement.Height = _selectedElement.Height;
-                Canvas.SetLeft(_resizeElement, _selectedElement.X);
-                Canvas.SetTop(_resizeElement, _selectedElement.Y);
-                ApplyElementContent(_resizeElement, _selectedElement, GetEditorPreviewRow());
+                ApplyElementLayout(_resizeElement, _selectedElement, refreshContent: true);
             }
-            DrawSelectionAdorner();
+            UpdateSelectionAdornerPosition();
+            e.Handled = true;
         }
 
         private void ResizeThumb_DragCompleted(object sender, DragCompletedEventArgs e)
         {
-            _resizeThumb?.ReleaseMouseCapture();
+            var resizedElement = _resizeElement;
             _resizeThumb = null;
             _resizeElement = null;
             _resizeDirection = "";
+            _isResizingElement = false;
             ClearGuides();
             if (_selectedElement != null)
             {
+                ClampElementBounds(_selectedElement);
+                if (resizedElement != null)
+                {
+                    ApplyElementLayout(resizedElement, _selectedElement, refreshContent: true);
+                }
                 SyncSelectedElementUi(_selectedElement);
-                DrawSelectionAdorner();
+                UpdateSelectionAdornerPosition();
             }
+            e.Handled = true;
         }
 
         private void Window_KeyDown(object sender, KeyEventArgs e)
@@ -1033,6 +1075,8 @@ namespace MaterialLabelPrinter.App
             _dragElement = null;
             _resizeElement = null;
             _resizeThumb = null;
+            _isDraggingElement = false;
+            _isResizingElement = false;
             ClearGuides();
             if (AdornerCanvas != null)
             {
@@ -1078,6 +1122,7 @@ namespace MaterialLabelPrinter.App
                 Height = _selectedElement.Height,
                 BorderBrush = Brushes.DodgerBlue,
                 BorderThickness = new Thickness(1),
+                Tag = "SelectionRect",
                 IsHitTestVisible = false
             };
             AdornerCanvas.Children.Add(rect);
@@ -1115,11 +1160,80 @@ namespace MaterialLabelPrinter.App
             Canvas.SetTop(thumb, y - thumb.Height / 2);
         }
 
+        private void UpdateSelectionAdornerPosition()
+        {
+            if (_selectedElement == null)
+            {
+                AdornerCanvas.Children.Clear();
+                return;
+            }
+
+            if (AdornerCanvas.Children.Count == 0)
+            {
+                DrawSelectionAdorner();
+                return;
+            }
+
+            foreach (var child in AdornerCanvas.Children.OfType<FrameworkElement>())
+            {
+                if (child is Border rect && Convert.ToString(rect.Tag) == "SelectionRect")
+                {
+                    rect.Width = _selectedElement.Width;
+                    rect.Height = _selectedElement.Height;
+                    Canvas.SetLeft(rect, _selectedElement.X);
+                    Canvas.SetTop(rect, _selectedElement.Y);
+                }
+                else if (child is Thumb thumb)
+                {
+                    var point = GetResizeThumbPoint(_selectedElement, Convert.ToString(thumb.Tag) ?? "");
+                    Canvas.SetLeft(thumb, point.X - thumb.Width / 2);
+                    Canvas.SetTop(thumb, point.Y - thumb.Height / 2);
+                }
+            }
+        }
+
+        private static Point GetResizeThumbPoint(TemplateElement element, string direction)
+        {
+            var x = element.X + element.Width / 2;
+            var y = element.Y + element.Height / 2;
+            if (direction.Contains("W"))
+            {
+                x = element.X;
+            }
+            else if (direction.Contains("E"))
+            {
+                x = element.X + element.Width;
+            }
+
+            if (direction.Contains("N"))
+            {
+                y = element.Y;
+            }
+            else if (direction.Contains("S"))
+            {
+                y = element.Y + element.Height;
+            }
+
+            return new Point(x, y);
+        }
+
         private FrameworkElement? FindElementControl(TemplateElement model)
         {
             return EditorCanvas.Children
                 .OfType<FrameworkElement>()
                 .FirstOrDefault(child => ReferenceEquals(child.Tag, model));
+        }
+
+        private void ApplyElementLayout(FrameworkElement control, TemplateElement element, bool refreshContent)
+        {
+            control.Width = element.Width;
+            control.Height = element.Height;
+            Canvas.SetLeft(control, element.X);
+            Canvas.SetTop(control, element.Y);
+            if (refreshContent)
+            {
+                ApplyElementContent(control, element, GetEditorPreviewRow());
+            }
         }
 
         private void RefreshSelectedElementVisual()
@@ -1142,7 +1256,7 @@ namespace MaterialLabelPrinter.App
 
         private void ClearElementPropertyUi()
         {
-            _updatingUi = true;
+            BeginUiUpdate();
             try
             {
                 FieldCombo.SelectedIndex = -1;
@@ -1163,7 +1277,7 @@ namespace MaterialLabelPrinter.App
             }
             finally
             {
-                _updatingUi = false;
+                EndUiUpdate();
             }
         }
 
@@ -1256,7 +1370,7 @@ namespace MaterialLabelPrinter.App
 
         private void SyncSelectedElementUi(TemplateElement model)
         {
-            _updatingUi = true;
+            BeginUiUpdate();
             try
             {
                 LoadContentParts(model);
@@ -1273,7 +1387,7 @@ namespace MaterialLabelPrinter.App
             }
             finally
             {
-                _updatingUi = false;
+                EndUiUpdate();
             }
         }
 
@@ -1287,7 +1401,7 @@ namespace MaterialLabelPrinter.App
             PreviewCurrentLabel();
         }
 
-        private void UpdateGuides(TemplateElement element, double left, double top)
+        private Point UpdateGuides(TemplateElement element, double left, double top)
         {
             var others = _currentTemplate?.Elements.Where(x => !ReferenceEquals(x, element)).ToList() ?? new List<TemplateElement>();
             var verticalCandidates = new List<double> { 0, EditorCanvas.Width / 2, EditorCanvas.Width };
@@ -1308,8 +1422,6 @@ namespace MaterialLabelPrinter.App
                 Canvas.SetLeft(VerticalGuide, verticalMatch.Guide);
                 VerticalGuide.Visibility = Visibility.Visible;
                 left = verticalMatch.NewStart;
-                Canvas.SetLeft(_dragElement, left);
-                element.X = left;
             }
             else
             {
@@ -1322,13 +1434,13 @@ namespace MaterialLabelPrinter.App
                 Canvas.SetTop(HorizontalGuide, horizontalMatch.Guide);
                 HorizontalGuide.Visibility = Visibility.Visible;
                 top = horizontalMatch.NewStart;
-                Canvas.SetTop(_dragElement, top);
-                element.Y = top;
             }
             else
             {
                 HorizontalGuide.Visibility = Visibility.Collapsed;
             }
+
+            return new Point(left, top);
         }
 
         private static AxisSnap? FindAxisSnap(IEnumerable<double> candidates, double start, double size)
