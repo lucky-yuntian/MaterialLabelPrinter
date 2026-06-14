@@ -231,7 +231,9 @@
 
                                 <Border Background="#E8EDF3" BorderBrush="#D7DDE5" BorderThickness="1" Padding="14">
                                     <Viewbox Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Grid Width="420" Height="300">
+                                        <Grid x:Name="EditorSurface"
+                                              Width="420"
+                                              Height="300">
                                             <Canvas x:Name="EditorCanvas"
                                                     Width="420"
                                                     Height="300"
@@ -247,7 +249,8 @@
                                                     HorizontalAlignment="Center"
                                                     VerticalAlignment="Top"
                                                     Background="{x:Null}" />
-                                            <Canvas Width="420"
+                                            <Canvas x:Name="GuideCanvas"
+                                                    Width="420"
                                                     Height="300"
                                                     HorizontalAlignment="Center"
                                                     VerticalAlignment="Top"

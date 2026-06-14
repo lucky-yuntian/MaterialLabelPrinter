@@ -188,7 +188,20 @@ SELECT last_insert_rowid();", connection, transaction);
             templateCommand.Parameters.AddWithValue("@PrintHeightMm", template.PrintHeightMm <= 0 ? 70 : template.PrintHeightMm);
             templateCommand.Parameters.AddWithValue("@CreatedAt", now);
             templateCommand.Parameters.AddWithValue("@UpdatedAt", now);
-            var templateId = isUpdate ? template.Id : (long)templateCommand.ExecuteScalar();
+            long templateId;
+            if (isUpdate)
+            {
+                var affectedRows = templateCommand.ExecuteNonQuery();
+                if (affectedRows == 0)
+                {
+                    throw new InvalidOperationException($"Template {template.Id} was not found.");
+                }
+                templateId = template.Id;
+            }
+            else
+            {
+                templateId = (long)templateCommand.ExecuteScalar();
+            }
 
             using (var deleteCommand = new SQLiteCommand("DELETE FROM TemplateElements WHERE TemplateId = @TemplateId;", connection, transaction))
             {

@@ -20,6 +20,8 @@ namespace MaterialLabelPrinter.App
 {
     public partial class MainWindow : Window
     {
+        private const double DipsPerMm = 96.0 / 25.4;
+
         private readonly FieldProfileService _fieldProfileService = new FieldProfileService();
         private readonly TemplateService _templateService = new TemplateService();
         private readonly AppSettingsService _settingsService = new AppSettingsService();
@@ -166,6 +168,7 @@ namespace MaterialLabelPrinter.App
             TemplateNameBox.Text = template.Name;
             TemplatePrintWidthBox.Text = template.PrintWidthMm.ToString("0.##", CultureInfo.InvariantCulture);
             TemplatePrintHeightBox.Text = template.PrintHeightMm.ToString("0.##", CultureInfo.InvariantCulture);
+            ApplyTemplateCanvasSize(template);
             RenderTemplateEditor();
         }
 
@@ -181,6 +184,28 @@ namespace MaterialLabelPrinter.App
                 AddCanvasElement(control, element);
             }
             HighlightSelectedElement();
+        }
+
+        private void ApplyTemplateCanvasSize(LabelTemplate template)
+        {
+            var width = MmToDip(template.PrintWidthMm > 0 ? template.PrintWidthMm : 100);
+            var height = MmToDip(template.PrintHeightMm > 0 ? template.PrintHeightMm : 70);
+            width = Math.Max(12, width);
+            height = Math.Max(12, height);
+
+            template.PaperWidth = width;
+            template.PaperHeight = height;
+
+            EditorSurface.Width = width;
+            EditorSurface.Height = height;
+            EditorCanvas.Width = width;
+            EditorCanvas.Height = height;
+            AdornerCanvas.Width = width;
+            AdornerCanvas.Height = height;
+            GuideCanvas.Width = width;
+            GuideCanvas.Height = height;
+            VerticalGuide.Y2 = height;
+            HorizontalGuide.X2 = width;
         }
 
         private FrameworkElement CreateElementControl(TemplateElement element)
@@ -693,7 +718,8 @@ namespace MaterialLabelPrinter.App
 
         private void NewTemplateButton_Click(object sender, RoutedEventArgs e)
         {
-            var template = new LabelTemplate { Name = "新模板", PaperWidth = 420, PaperHeight = 300, PrintWidthMm = 100, PrintHeightMm = 70 };
+            var template = new LabelTemplate { Name = "新模板", PrintWidthMm = 100, PrintHeightMm = 70 };
+            SyncTemplatePaperSize(template);
             _templates.Add(template);
             SettingsTemplateCombo.ItemsSource = _templates;
             PrintTemplateCombo.ItemsSource = _templates;
@@ -706,6 +732,8 @@ namespace MaterialLabelPrinter.App
             _currentTemplate.Name = TemplateNameBox.Text.Trim();
             _currentTemplate.PrintWidthMm = Math.Max(1, ParseDouble(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm));
             _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
+            SyncTemplatePaperSize(_currentTemplate);
+            ApplyTemplateCanvasSize(_currentTemplate);
             _currentTemplate.Elements.Clear();
             foreach (var element in EditorCanvas.Children.OfType<FrameworkElement>().Select(x => x.Tag).OfType<TemplateElement>())
             {
@@ -724,6 +752,8 @@ namespace MaterialLabelPrinter.App
             if (_currentTemplate == null) return;
             _currentTemplate.PrintWidthMm = Math.Max(1, ParseDouble(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm));
             _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
+            SyncTemplatePaperSize(_currentTemplate);
+            ApplyTemplateCanvasSize(_currentTemplate);
             var name = TemplateNameBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(name)) name = "副本模板";
             var id = _templateService.SaveAsTemplate(_currentTemplate, name + " 副本");
@@ -1397,9 +1427,18 @@ namespace MaterialLabelPrinter.App
             TemplateNameBox.Text = _currentTemplate.Name;
             TemplatePrintWidthBox.Text = _currentTemplate.PrintWidthMm.ToString("0.##", CultureInfo.InvariantCulture);
             TemplatePrintHeightBox.Text = _currentTemplate.PrintHeightMm.ToString("0.##", CultureInfo.InvariantCulture);
+            ApplyTemplateCanvasSize(_currentTemplate);
             RenderTemplateEditor();
             PreviewCurrentLabel();
         }
+
+        private static void SyncTemplatePaperSize(LabelTemplate template)
+        {
+            template.PaperWidth = MmToDip(template.PrintWidthMm > 0 ? template.PrintWidthMm : 100);
+            template.PaperHeight = MmToDip(template.PrintHeightMm > 0 ? template.PrintHeightMm : 70);
+        }
+
+        private static double MmToDip(double mm) => mm * DipsPerMm;
 
         private Point UpdateGuides(TemplateElement element, double left, double top)
         {
