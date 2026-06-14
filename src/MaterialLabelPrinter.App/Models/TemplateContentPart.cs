@@ -12,6 +12,11 @@ namespace MaterialLabelPrinter.App.Models
         public TemplateContentPartType PartType { get; set; }
         public string Value { get; set; } = "";
         public int SortOrder { get; set; }
+        public string FontFamily { get; set; } = "";
+        public double FontSize { get; set; }
+        public bool? IsBold { get; set; }
+        public bool? IsItalic { get; set; }
+        public string Foreground { get; set; } = "";
 
         public string TypeName
         {

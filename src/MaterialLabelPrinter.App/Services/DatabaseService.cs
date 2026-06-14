@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS TemplateElements (
     FixedText TEXT,
     BoundField TEXT,
     FormatText TEXT,
+    ContentPartsJson TEXT,
+    UseGlobalFontStyle INTEGER NOT NULL DEFAULT 1,
     FontSize REAL NOT NULL,
     FontFamily TEXT,
     IsBold INTEGER NOT NULL DEFAULT 0,
@@ -123,6 +125,7 @@ CREATE TABLE IF NOT EXISTS OrderRows (
             EnsureColumn(connection, "TemplateElements", "IsItalic", "INTEGER NOT NULL DEFAULT 0");
             EnsureColumn(connection, "TemplateElements", "Foreground", "TEXT");
             EnsureColumn(connection, "TemplateElements", "ContentPartsJson", "TEXT");
+            EnsureColumn(connection, "TemplateElements", "UseGlobalFontStyle", "INTEGER NOT NULL DEFAULT 1");
             EnsureColumn(connection, "FieldDefinitions", "FieldScope", "TEXT NOT NULL DEFAULT 'Detail'");
         }
 
@@ -213,9 +216,9 @@ SELECT last_insert_rowid();", connection, transaction);
             {
                 using var elementCommand = new SQLiteCommand(@"
 INSERT INTO TemplateElements
-(TemplateId, ElementType, X, Y, Width, Height, FixedText, BoundField, FormatText, ContentPartsJson, FontSize, FontFamily, IsBold, IsItalic, Foreground, BarcodeFormat)
+(TemplateId, ElementType, X, Y, Width, Height, FixedText, BoundField, FormatText, ContentPartsJson, UseGlobalFontStyle, FontSize, FontFamily, IsBold, IsItalic, Foreground, BarcodeFormat)
 VALUES
-(@TemplateId, @ElementType, @X, @Y, @Width, @Height, @FixedText, @BoundField, @FormatText, @ContentPartsJson, @FontSize, @FontFamily, @IsBold, @IsItalic, @Foreground, @BarcodeFormat);", connection, transaction);
+(@TemplateId, @ElementType, @X, @Y, @Width, @Height, @FixedText, @BoundField, @FormatText, @ContentPartsJson, @UseGlobalFontStyle, @FontSize, @FontFamily, @IsBold, @IsItalic, @Foreground, @BarcodeFormat);", connection, transaction);
                 elementCommand.Parameters.AddWithValue("@TemplateId", templateId);
                 elementCommand.Parameters.AddWithValue("@ElementType", element.ElementType.ToString());
                 elementCommand.Parameters.AddWithValue("@X", element.X);
@@ -226,6 +229,7 @@ VALUES
                 elementCommand.Parameters.AddWithValue("@BoundField", element.BoundField);
                 elementCommand.Parameters.AddWithValue("@FormatText", element.FormatText);
                 elementCommand.Parameters.AddWithValue("@ContentPartsJson", element.ContentPartsJson);
+                elementCommand.Parameters.AddWithValue("@UseGlobalFontStyle", element.UseGlobalFontStyle ? 1 : 0);
                 elementCommand.Parameters.AddWithValue("@FontSize", element.FontSize);
                 elementCommand.Parameters.AddWithValue("@FontFamily", element.FontFamily);
                 elementCommand.Parameters.AddWithValue("@IsBold", element.IsBold ? 1 : 0);

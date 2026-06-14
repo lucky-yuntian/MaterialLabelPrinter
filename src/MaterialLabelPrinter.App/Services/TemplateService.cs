@@ -99,6 +99,7 @@ namespace MaterialLabelPrinter.App.Services
                 BoundField = element.BoundField,
                 FormatText = element.FormatText,
                 ContentPartsJson = element.ContentPartsJson,
+                UseGlobalFontStyle = element.UseGlobalFontStyle,
                 FontSize = element.FontSize,
                 FontFamily = element.FontFamily,
                 IsBold = element.IsBold,
@@ -111,7 +112,7 @@ namespace MaterialLabelPrinter.App.Services
         private static void LoadElements(SQLiteConnection connection, LabelTemplate template)
         {
             using var command = new SQLiteCommand(@"
-SELECT ElementType, X, Y, Width, Height, FixedText, BoundField, FormatText, ContentPartsJson, FontSize, FontFamily, IsBold, IsItalic, Foreground, BarcodeFormat
+SELECT ElementType, X, Y, Width, Height, FixedText, BoundField, FormatText, ContentPartsJson, UseGlobalFontStyle, FontSize, FontFamily, IsBold, IsItalic, Foreground, BarcodeFormat
 FROM TemplateElements
 WHERE TemplateId = @TemplateId
 ORDER BY Id;", connection);
@@ -131,6 +132,7 @@ ORDER BY Id;", connection);
                     BoundField = Convert.ToString(reader["BoundField"]) ?? "",
                     FormatText = Convert.ToString(reader["FormatText"]) ?? "",
                     ContentPartsJson = Convert.ToString(reader["ContentPartsJson"]) ?? "",
+                    UseGlobalFontStyle = Convert.ToInt32(reader["UseGlobalFontStyle"]) == 1,
                     FontSize = Convert.ToDouble(reader["FontSize"]),
                     FontFamily = Convert.ToString(reader["FontFamily"]) ?? "Microsoft YaHei UI",
                     IsBold = Convert.ToInt32(reader["IsBold"]) == 1,

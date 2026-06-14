@@ -102,24 +102,20 @@ namespace MaterialLabelPrinter.App.Services
         {
             var width = Math.Max(1, element.Width * scaleX);
             var height = Math.Max(1, element.Height * scaleY);
-            var value = TemplateContentRenderer.Render(element, row);
             if (element.ElementType == TemplateElementType.Text)
             {
-                return new TextBlock
+                var textBlock = new TextBlock
                 {
                     Width = width,
                     Height = height,
-                    Text = value,
                     TextWrapping = TextWrapping.Wrap,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    FontFamily = new FontFamily(element.FontFamily),
-                    FontSize = element.FontSize * Math.Min(scaleX, scaleY),
-                    FontWeight = element.IsBold ? FontWeights.Bold : FontWeights.Normal,
-                    FontStyle = element.IsItalic ? FontStyles.Italic : FontStyles.Normal,
-                    Foreground = SafeBrush(element.Foreground)
+                    VerticalAlignment = VerticalAlignment.Center
                 };
+                ApplyTextBlockContent(textBlock, element, row, Math.Min(scaleX, scaleY));
+                return textBlock;
             }
 
+            var value = TemplateContentRenderer.Render(element, row);
             var format = element.ElementType == TemplateElementType.QrCode ? BarcodeFormat.QR_CODE : BarcodeFormat.CODE_128;
             return new Image
             {
@@ -128,6 +124,35 @@ namespace MaterialLabelPrinter.App.Services
                 Stretch = Stretch.Uniform,
                 Source = BarcodeService.Generate(value, format, (int)Math.Max(1, width), (int)Math.Max(1, height))
             };
+        }
+
+        private static void ApplyTextBlockContent(TextBlock textBlock, TemplateElement element, DynamicOrderRow row, double fontScale)
+        {
+            textBlock.Inlines.Clear();
+            textBlock.Text = "";
+            if (element.UseGlobalFontStyle)
+            {
+                textBlock.FontFamily = new FontFamily(element.FontFamily);
+                textBlock.FontSize = element.FontSize * fontScale;
+                textBlock.FontWeight = element.IsBold ? FontWeights.Bold : FontWeights.Normal;
+                textBlock.FontStyle = element.IsItalic ? FontStyles.Italic : FontStyles.Normal;
+                textBlock.Foreground = SafeBrush(element.Foreground);
+                textBlock.Text = TemplateContentRenderer.Render(element, row);
+                return;
+            }
+
+            foreach (var renderedPart in TemplateContentRenderer.RenderParts(element, row))
+            {
+                var part = renderedPart.Source;
+                textBlock.Inlines.Add(new Run(renderedPart.Text ?? "")
+                {
+                    FontFamily = new FontFamily(!string.IsNullOrWhiteSpace(part.FontFamily) ? part.FontFamily : element.FontFamily),
+                    FontSize = (part.FontSize > 0 ? part.FontSize : element.FontSize) * fontScale,
+                    FontWeight = (part.IsBold ?? element.IsBold) ? FontWeights.Bold : FontWeights.Normal,
+                    FontStyle = (part.IsItalic ?? element.IsItalic) ? FontStyles.Italic : FontStyles.Normal,
+                    Foreground = SafeBrush(!string.IsNullOrWhiteSpace(part.Foreground) ? part.Foreground : element.Foreground)
+                });
+            }
         }
 
         public static DynamicOrderRow CreatePrintRow(DynamicPrintLabel label)

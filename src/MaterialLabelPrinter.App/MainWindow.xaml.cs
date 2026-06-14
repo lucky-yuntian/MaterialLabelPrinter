@@ -8,6 +8,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -206,6 +207,13 @@ namespace MaterialLabelPrinter.App
             GuideCanvas.Height = height;
             VerticalGuide.Y2 = height;
             HorizontalGuide.X2 = width;
+            PrintPreviewCanvas.Width = width;
+            PrintPreviewCanvas.Height = height;
+
+            foreach (var element in template.Elements)
+            {
+                ClampElementBounds(element);
+            }
         }
 
         private FrameworkElement CreateElementControl(TemplateElement element)
@@ -471,6 +479,8 @@ namespace MaterialLabelPrinter.App
         {
             PrintPreviewCanvas.Children.Clear();
             if (_currentTemplate == null || _currentDocument.Rows.Count == 0) return;
+            PrintPreviewCanvas.Width = _currentTemplate.PaperWidth;
+            PrintPreviewCanvas.Height = _currentTemplate.PaperHeight;
             var row = GetPreviewPrintRow();
             if (row == null) return;
 
@@ -574,6 +584,10 @@ namespace MaterialLabelPrinter.App
             if (IsUpdatingUi) return;
             _selectedContentPart = ContentPartsGrid.SelectedItem as TemplateContentPart;
             SyncContentPartPropertyUi(_selectedContentPart);
+            if (_selectedElement != null)
+            {
+                SyncFontPropertyUi(_selectedElement);
+            }
         }
 
         private void SyncContentPartPropertyUi(TemplateContentPart? part)
@@ -595,6 +609,28 @@ namespace MaterialLabelPrinter.App
                     FixedTextPartEditorPanel.Visibility = Visibility.Visible;
                     FixedTextBox.Text = part.Value;
                 }
+            }
+            finally
+            {
+                EndUiUpdate();
+            }
+        }
+
+        private void SyncFontPropertyUi(TemplateElement model)
+        {
+            BeginUiUpdate();
+            try
+            {
+                GlobalFontStyleCheckBox.IsChecked = model.UseGlobalFontStyle;
+                var usePartStyle = model.ElementType == TemplateElementType.Text && !model.UseGlobalFontStyle;
+                var part = usePartStyle ? _selectedContentPart : null;
+                var partFontFamily = part?.FontFamily;
+                var partForeground = part?.Foreground;
+                FontFamilyCombo.SelectedItem = !string.IsNullOrWhiteSpace(partFontFamily) ? partFontFamily : model.FontFamily;
+                FontSizeBox.Text = (part != null && part.FontSize > 0 ? part.FontSize : model.FontSize).ToString(CultureInfo.InvariantCulture);
+                BoldCheckBox.IsChecked = part?.IsBold ?? model.IsBold;
+                ItalicCheckBox.IsChecked = part?.IsItalic ?? model.IsItalic;
+                ForegroundBox.Text = !string.IsNullOrWhiteSpace(partForeground) ? partForeground : model.Foreground;
             }
             finally
             {
@@ -734,6 +770,7 @@ namespace MaterialLabelPrinter.App
             _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
             SyncTemplatePaperSize(_currentTemplate);
             ApplyTemplateCanvasSize(_currentTemplate);
+            RefreshAllEditorElementLayouts();
             _currentTemplate.Elements.Clear();
             foreach (var element in EditorCanvas.Children.OfType<FrameworkElement>().Select(x => x.Tag).OfType<TemplateElement>())
             {
@@ -754,6 +791,7 @@ namespace MaterialLabelPrinter.App
             _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
             SyncTemplatePaperSize(_currentTemplate);
             ApplyTemplateCanvasSize(_currentTemplate);
+            RefreshAllEditorElementLayouts();
             var name = TemplateNameBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(name)) name = "副本模板";
             var id = _templateService.SaveAsTemplate(_currentTemplate, name + " 副本");
@@ -818,12 +856,27 @@ namespace MaterialLabelPrinter.App
         {
             if (!string.IsNullOrWhiteSpace(element.FixedText))
             {
-                yield return new TemplateContentPart { PartType = TemplateContentPartType.FixedText, Value = element.FixedText, SortOrder = 0 };
+                yield return CreateStyledPart(element, TemplateContentPartType.FixedText, element.FixedText, 0);
             }
             if (!string.IsNullOrWhiteSpace(element.BoundField))
             {
-                yield return new TemplateContentPart { PartType = TemplateContentPartType.Field, Value = element.BoundField, SortOrder = 1 };
+                yield return CreateStyledPart(element, TemplateContentPartType.Field, element.BoundField, 1);
             }
+        }
+
+        private static TemplateContentPart CreateStyledPart(TemplateElement element, TemplateContentPartType type, string value, int sortOrder)
+        {
+            return new TemplateContentPart
+            {
+                PartType = type,
+                Value = value,
+                SortOrder = sortOrder,
+                FontFamily = element.FontFamily,
+                FontSize = element.FontSize,
+                IsBold = element.IsBold,
+                IsItalic = element.IsItalic,
+                Foreground = element.Foreground
+            };
         }
 
         private void DeleteElementButton_Click(object sender, RoutedEventArgs e)
@@ -862,11 +915,28 @@ namespace MaterialLabelPrinter.App
                 return;
             }
 
-            _selectedElement.FontFamily = Convert.ToString(FontFamilyCombo.SelectedItem) ?? _selectedElement.FontFamily;
-            _selectedElement.FontSize = ParseDouble(FontSizeBox.Text, _selectedElement.FontSize);
-            _selectedElement.IsBold = BoldCheckBox.IsChecked == true;
-            _selectedElement.IsItalic = ItalicCheckBox.IsChecked == true;
-            _selectedElement.Foreground = NormalizeColor(ForegroundBox.Text);
+            if (ReferenceEquals(sender, GlobalFontStyleCheckBox))
+            {
+                _selectedElement.UseGlobalFontStyle = GlobalFontStyleCheckBox.IsChecked == true;
+                SyncFontPropertyUi(_selectedElement);
+                RefreshSelectedElementVisual();
+                DrawSelectionAdorner();
+                return;
+            }
+
+            if (_selectedElement.UseGlobalFontStyle || _selectedElement.ElementType != TemplateElementType.Text)
+            {
+                _selectedElement.FontFamily = Convert.ToString(FontFamilyCombo.SelectedItem) ?? _selectedElement.FontFamily;
+                _selectedElement.FontSize = ParseDouble(FontSizeBox.Text, _selectedElement.FontSize);
+                _selectedElement.IsBold = BoldCheckBox.IsChecked == true;
+                _selectedElement.IsItalic = ItalicCheckBox.IsChecked == true;
+                _selectedElement.Foreground = NormalizeColor(ForegroundBox.Text);
+            }
+            else
+            {
+                UpdateSelectedPartFontStyle();
+            }
+
             _selectedElement.X = ParseDouble(ElementXBox.Text, _selectedElement.X);
             _selectedElement.Y = ParseDouble(ElementYBox.Text, _selectedElement.Y);
             _selectedElement.Width = ParseDouble(ElementWidthBox.Text, _selectedElement.Width);
@@ -1266,6 +1336,19 @@ namespace MaterialLabelPrinter.App
             }
         }
 
+        private void RefreshAllEditorElementLayouts()
+        {
+            foreach (var control in EditorCanvas.Children.OfType<FrameworkElement>())
+            {
+                if (control.Tag is TemplateElement element)
+                {
+                    ClampElementBounds(element);
+                    ApplyElementLayout(control, element, refreshContent: true);
+                }
+            }
+            UpdateSelectionAdornerPosition();
+        }
+
         private void RefreshSelectedElementVisual()
         {
             if (_selectedElement == null) return;
@@ -1296,6 +1379,7 @@ namespace MaterialLabelPrinter.App
                 _selectedContentPart = null;
                 _currentContentParts.Clear();
                 ContentPartsGrid.ItemsSource = _currentContentParts;
+                GlobalFontStyleCheckBox.IsChecked = true;
                 FontSizeBox.Text = "";
                 BoldCheckBox.IsChecked = false;
                 ItalicCheckBox.IsChecked = false;
@@ -1405,11 +1489,7 @@ namespace MaterialLabelPrinter.App
             {
                 LoadContentParts(model);
                 SyncContentPartPropertyUi(_selectedContentPart);
-                FontFamilyCombo.SelectedItem = model.FontFamily;
-                FontSizeBox.Text = model.FontSize.ToString(CultureInfo.InvariantCulture);
-                BoldCheckBox.IsChecked = model.IsBold;
-                ItalicCheckBox.IsChecked = model.IsItalic;
-                ForegroundBox.Text = model.Foreground;
+                SyncFontPropertyUi(model);
                 ElementXBox.Text = model.X.ToString("0.##", CultureInfo.InvariantCulture);
                 ElementYBox.Text = model.Y.ToString("0.##", CultureInfo.InvariantCulture);
                 ElementWidthBox.Text = model.Width.ToString("0.##", CultureInfo.InvariantCulture);
@@ -1537,12 +1617,7 @@ namespace MaterialLabelPrinter.App
             var value = TemplateContentRenderer.Render(element, row);
             if (control is Border border && border.Child is TextBlock textBlock)
             {
-                textBlock.Text = value;
-                textBlock.FontFamily = new FontFamily(element.FontFamily);
-                textBlock.FontSize = element.FontSize;
-                textBlock.FontWeight = element.IsBold ? FontWeights.Bold : FontWeights.Normal;
-                textBlock.FontStyle = element.IsItalic ? FontStyles.Italic : FontStyles.Normal;
-                textBlock.Foreground = SafeBrush(element.Foreground);
+                ApplyTextBlockContent(textBlock, element, row, 1.0);
                 return;
             }
 
@@ -1553,6 +1628,36 @@ namespace MaterialLabelPrinter.App
             }
         }
 
+        private static void ApplyTextBlockContent(TextBlock textBlock, TemplateElement element, DynamicOrderRow? row, double fontScale)
+        {
+            textBlock.Inlines.Clear();
+            textBlock.Text = "";
+            if (element.UseGlobalFontStyle)
+            {
+                textBlock.FontFamily = new FontFamily(element.FontFamily);
+                textBlock.FontSize = element.FontSize * fontScale;
+                textBlock.FontWeight = element.IsBold ? FontWeights.Bold : FontWeights.Normal;
+                textBlock.FontStyle = element.IsItalic ? FontStyles.Italic : FontStyles.Normal;
+                textBlock.Foreground = SafeBrush(element.Foreground);
+                textBlock.Text = TemplateContentRenderer.Render(element, row);
+                return;
+            }
+
+            foreach (var renderedPart in TemplateContentRenderer.RenderParts(element, row))
+            {
+                var part = renderedPart.Source;
+                var run = new Run(renderedPart.Text ?? "")
+                {
+                    FontFamily = new FontFamily(!string.IsNullOrWhiteSpace(part.FontFamily) ? part.FontFamily : element.FontFamily),
+                    FontSize = (part.FontSize > 0 ? part.FontSize : element.FontSize) * fontScale,
+                    FontWeight = (part.IsBold ?? element.IsBold) ? FontWeights.Bold : FontWeights.Normal,
+                    FontStyle = (part.IsItalic ?? element.IsItalic) ? FontStyles.Italic : FontStyles.Normal,
+                    Foreground = SafeBrush(!string.IsNullOrWhiteSpace(part.Foreground) ? part.Foreground : element.Foreground)
+                };
+                textBlock.Inlines.Add(run);
+            }
+        }
+
         private List<TemplateContentPart> GetPartsForElement(TemplateElement element)
         {
             var parts = TemplateContentRenderer.ParseParts(element.ContentPartsJson);
@@ -1560,17 +1665,38 @@ namespace MaterialLabelPrinter.App
             {
                 parts = TemplateContentRenderer.FromLegacy(element);
             }
-            return NormalizeContentParts(parts);
+            return NormalizeContentParts(parts, element);
         }
 
-        private static List<TemplateContentPart> NormalizeContentParts(IEnumerable<TemplateContentPart> parts)
+        private static List<TemplateContentPart> NormalizeContentParts(IEnumerable<TemplateContentPart> parts, TemplateElement element)
         {
             return parts.OrderBy(x => x.SortOrder).Select((part, index) => new TemplateContentPart
             {
                 PartType = part.PartType == TemplateContentPartType.Separator ? TemplateContentPartType.FixedText : part.PartType,
                 Value = part.Value,
-                SortOrder = index
+                SortOrder = index,
+                FontFamily = !string.IsNullOrWhiteSpace(part.FontFamily) ? part.FontFamily : element.FontFamily,
+                FontSize = part.FontSize > 0 ? part.FontSize : element.FontSize,
+                IsBold = part.IsBold ?? element.IsBold,
+                IsItalic = part.IsItalic ?? element.IsItalic,
+                Foreground = !string.IsNullOrWhiteSpace(part.Foreground) ? part.Foreground : element.Foreground
             }).ToList();
+        }
+
+        private void UpdateSelectedPartFontStyle()
+        {
+            if (_selectedElement == null) return;
+            EnsureContentPartsLoaded(_selectedElement);
+            var part = _selectedContentPart ?? ContentPartsGrid.SelectedItem as TemplateContentPart;
+            if (part == null) return;
+
+            part.FontFamily = Convert.ToString(FontFamilyCombo.SelectedItem) ?? _selectedElement.FontFamily;
+            part.FontSize = ParseDouble(FontSizeBox.Text, _selectedElement.FontSize);
+            part.IsBold = BoldCheckBox.IsChecked == true;
+            part.IsItalic = ItalicCheckBox.IsChecked == true;
+            part.Foreground = NormalizeColor(ForegroundBox.Text);
+            SaveCurrentContentParts();
+            ContentPartsGrid.Items.Refresh();
         }
 
         private void SaveCurrentContentParts()
@@ -1608,7 +1734,17 @@ namespace MaterialLabelPrinter.App
         {
             if (!TryGetSelectedElementForContentEdit(out var element)) return;
             EnsureContentPartsLoaded(element);
-            var part = new TemplateContentPart { PartType = type, Value = value, SortOrder = _currentContentParts.Count };
+            var part = new TemplateContentPart
+            {
+                PartType = type,
+                Value = value,
+                SortOrder = _currentContentParts.Count,
+                FontFamily = element.FontFamily,
+                FontSize = element.FontSize,
+                IsBold = element.IsBold,
+                IsItalic = element.IsItalic,
+                Foreground = element.Foreground
+            };
             _currentContentParts.Add(part);
             SaveCurrentContentParts();
             ContentPartsGrid.SelectedItem = part;

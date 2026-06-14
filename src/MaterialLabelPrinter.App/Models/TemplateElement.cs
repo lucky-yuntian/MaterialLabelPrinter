@@ -18,6 +18,7 @@ namespace MaterialLabelPrinter.App.Models
         public string BoundField { get; set; } = "";
         public string FormatText { get; set; } = "";
         public string ContentPartsJson { get; set; } = "";
+        public bool UseGlobalFontStyle { get; set; } = true;
         public double FontSize { get; set; } = 14;
         public string FontFamily { get; set; } = "Microsoft YaHei UI";
         public bool IsBold { get; set; }

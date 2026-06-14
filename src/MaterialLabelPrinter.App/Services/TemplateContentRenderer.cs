@@ -9,6 +9,12 @@ namespace MaterialLabelPrinter.App.Services
     {
         private static readonly JavaScriptSerializer Serializer = new JavaScriptSerializer();
 
+        public sealed class RenderedPart
+        {
+            public string Text { get; set; } = "";
+            public TemplateContentPart Source { get; set; } = new TemplateContentPart();
+        }
+
         public static string Render(TemplateElement element, DynamicOrderRow? row)
         {
             var parts = ParseParts(element.ContentPartsJson);
@@ -29,6 +35,24 @@ namespace MaterialLabelPrinter.App.Services
             }
 
             return string.IsNullOrWhiteSpace(element.BoundField) ? element.FixedText : fieldValue ?? "";
+        }
+
+        public static List<RenderedPart> RenderParts(TemplateElement element, DynamicOrderRow? row)
+        {
+            var parts = ParseParts(element.ContentPartsJson);
+            if (parts.Count == 0)
+            {
+                parts = FromLegacy(element);
+            }
+
+            return parts
+                .OrderBy(x => x.SortOrder)
+                .Select(part => new RenderedPart
+                {
+                    Text = RenderPart(part, row),
+                    Source = part
+                })
+                .ToList();
         }
 
         public static List<TemplateContentPart> ParseParts(string json)
@@ -54,18 +78,33 @@ namespace MaterialLabelPrinter.App.Services
             var parts = new List<TemplateContentPart>();
             if (!string.IsNullOrWhiteSpace(element.FixedText))
             {
-                parts.Add(new TemplateContentPart { PartType = TemplateContentPartType.FixedText, Value = element.FixedText, SortOrder = parts.Count });
+                parts.Add(CreateLegacyPart(element, TemplateContentPartType.FixedText, element.FixedText, parts.Count));
             }
             if (!string.IsNullOrWhiteSpace(element.BoundField))
             {
-                if (parts.Count > 0) parts.Add(new TemplateContentPart { PartType = TemplateContentPartType.Separator, Value = " ", SortOrder = parts.Count });
-                parts.Add(new TemplateContentPart { PartType = TemplateContentPartType.Field, Value = element.BoundField, SortOrder = parts.Count });
+                if (parts.Count > 0) parts.Add(CreateLegacyPart(element, TemplateContentPartType.Separator, " ", parts.Count));
+                parts.Add(CreateLegacyPart(element, TemplateContentPartType.Field, element.BoundField, parts.Count));
             }
             if (parts.Count == 0 && !string.IsNullOrWhiteSpace(element.FormatText))
             {
-                parts.Add(new TemplateContentPart { PartType = TemplateContentPartType.FixedText, Value = element.FormatText, SortOrder = 0 });
+                parts.Add(CreateLegacyPart(element, TemplateContentPartType.FixedText, element.FormatText, 0));
             }
             return parts;
+        }
+
+        private static TemplateContentPart CreateLegacyPart(TemplateElement element, TemplateContentPartType type, string value, int sortOrder)
+        {
+            return new TemplateContentPart
+            {
+                PartType = type,
+                Value = value,
+                SortOrder = sortOrder,
+                FontFamily = element.FontFamily,
+                FontSize = element.FontSize,
+                IsBold = element.IsBold,
+                IsItalic = element.IsItalic,
+                Foreground = element.Foreground
+            };
         }
 
         private static string RenderPart(TemplateContentPart part, DynamicOrderRow? row)
