@@ -1,0 +1,1610 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+using MaterialLabelPrinter.App.Models;
+using MaterialLabelPrinter.App.Services;
+using ZXing;
+
+namespace MaterialLabelPrinter.App
+{
+    public partial class MainWindow : Window
+    {
+        private readonly FieldProfileService _fieldProfileService = new FieldProfileService();
+        private readonly TemplateService _templateService = new TemplateService();
+        private readonly AppSettingsService _settingsService = new AppSettingsService();
+        private readonly GenericExcelParser _excelParser = new GenericExcelParser();
+        private readonly ObservableCollection<DynamicPrintLabel> _labels = new ObservableCollection<DynamicPrintLabel>();
+        private readonly ObservableCollection<FrameworkElement> _canvasElements = new ObservableCollection<FrameworkElement>();
+        private readonly ObservableCollection<TemplateContentPart> _currentContentParts = new ObservableCollection<TemplateContentPart>();
+
+        private ObservableCollection<FieldProfile> _profiles = new ObservableCollection<FieldProfile>();
+        private ObservableCollection<LabelTemplate> _templates = new ObservableCollection<LabelTemplate>();
+        private FieldProfile? _currentProfile;
+        private LabelTemplate? _currentTemplate;
+        private DynamicOrderDocument _currentDocument = new DynamicOrderDocument();
+        private DynamicOrderRow? _selectedRow;
+        private TemplateElement? _selectedElement;
+        private FrameworkElement? _dragElement;
+        private FrameworkElement? _resizeElement;
+        private Thumb? _resizeThumb;
+        private string _resizeDirection = "";
+        private Rect _resizeStart;
+        private Point _dragOffset;
+        private bool _updatingUi;
+        private bool _syncingProfileSelection;
+        private TemplateContentPart? _selectedContentPart;
+        private readonly DynamicOrderRow _designPreviewRow = CreateDesignPreviewRow();
+
+        public MainWindow()
+        {
+            InitializeComponent();
+            Title = $"物料标签打印 - Debug {File.GetLastWriteTime(System.Reflection.Assembly.GetExecutingAssembly().Location):yyyy-MM-dd HH:mm}";
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            FontFamilyCombo.ItemsSource = Fonts.SystemFontFamilies.Select(x => x.Source).OrderBy(x => x).ToList();
+            FontFamilyCombo.SelectedItem = "Microsoft YaHei UI";
+            HideEmptyFieldsCheckBox.IsChecked = _settingsService.HideEmptyFields;
+            LoadInitialData();
+        }
+
+        private void LoadInitialData()
+        {
+            _profiles = _fieldProfileService.LoadProfiles();
+            _templates = _templateService.LoadTemplates();
+            SettingsProfileCombo.ItemsSource = _profiles;
+            PrintProfileCombo.ItemsSource = _profiles;
+            SettingsTemplateCombo.ItemsSource = _templates;
+            PrintTemplateCombo.ItemsSource = _templates;
+
+            var defaultProfile = _profiles.FirstOrDefault(x => x.IsDefault) ?? _profiles.FirstOrDefault();
+            SelectProfile(defaultProfile);
+            SelectTemplate(_templates.FirstOrDefault(x => x.IsDefault) ?? _templates.FirstOrDefault());
+            SyncTemplateEditor();
+        }
+
+        private static IReadOnlyList<FieldDefinition> FieldProfileServiceFields()
+        {
+            return new[]
+            {
+                new FieldDefinition("采购订单编号", "采购订单编号", "订单级字段", "CG202606034"),
+                new FieldDefinition("供货单位", "供货单位", "订单级字段", "福建恒力汽车空调配件有限公司"),
+                new FieldDefinition("存货编码", "存货编码", "物料/存货唯一编码", "30501000632"),
+                new FieldDefinition("存货名称", "存货名称", "物料名称", "进液管"),
+                new FieldDefinition("规格型号", "规格型号", "规格型号", "WIC202-504/ø16.5*50.75*41.5"),
+                new FieldDefinition("图号", "图号", "物料图号", "HL-WIC202-504"),
+                new FieldDefinition("主产品图号", "主产品图号", "主产品图号", "HL-WIC202"),
+                new FieldDefinition("模具编号", "模具编号", "模具编号", ""),
+                new FieldDefinition("单位", "单位", "计量单位", "个"),
+                new FieldDefinition("数量", "数量", "采购数量", "1000"),
+                new FieldDefinition("重量(KG)", "重量(KG)", "重量", ""),
+                new FieldDefinition("计划到货日期", "计划到货日期", "计划到货日期", "2026-06-30"),
+                new FieldDefinition("备注1", "备注1", "备注", ""),
+                new FieldDefinition("备注2", "备注2", "备注", ""),
+                new FieldDefinition("包装量", "包装量", "每包数量", "300"),
+                new FieldDefinition("打印张数", "打印张数", "标签张数", "4"),
+                new FieldDefinition("拆分数量", "拆分数量", "每张标签数量列表", "300,300,300,100"),
+                new FieldDefinition("本张数量", "本张数量", "当前标签数量", "300"),
+                new FieldDefinition("总数量", "总数量", "原始总数量", "1000"),
+                new FieldDefinition("标签序号", "标签序号", "当前标签序号", "1"),
+                new FieldDefinition("标签总张数", "标签总张数", "当前明细标签总张数", "4")
+            };
+        }
+
+        private void SelectProfile(FieldProfile? profile)
+        {
+            if (profile == null) return;
+            var selectedProfile = _profiles.FirstOrDefault(x => x.Id == profile.Id) ?? profile;
+            if (_currentProfile != null && _currentProfile.Id == selectedProfile.Id && ReferenceEquals(SettingsProfileCombo.SelectedItem, selectedProfile) && ReferenceEquals(PrintProfileCombo.SelectedItem, selectedProfile))
+            {
+                FieldCombo.ItemsSource = GetBindableFields(selectedProfile);
+                return;
+            }
+
+            _syncingProfileSelection = true;
+            _currentProfile = selectedProfile;
+            try
+            {
+                SettingsProfileCombo.SelectedItem = selectedProfile;
+                PrintProfileCombo.SelectedItem = selectedProfile;
+                SettingsProfileCombo.SelectedValue = selectedProfile.Id;
+                PrintProfileCombo.SelectedValue = selectedProfile.Id;
+                ProfileFieldsGrid.ItemsSource = selectedProfile.Fields;
+                FieldCombo.ItemsSource = GetBindableFields(selectedProfile);
+                FieldCombo.SelectedValue = selectedProfile.Fields.FirstOrDefault()?.Key;
+            }
+            finally
+            {
+                _syncingProfileSelection = false;
+            }
+        }
+
+        private static IReadOnlyList<FieldDefinition> GetBindableFields(FieldProfile profile)
+        {
+            var fields = profile.Fields
+                .OrderBy(x => x.SortOrder)
+                .Select(x => new FieldDefinition(x.Key, x.DisplayName, x.HeaderAliases, x.Example))
+                .ToList();
+            fields.AddRange(FieldProfileServiceFields().Where(x => fields.All(existing => existing.Key != x.Key)));
+            return fields;
+        }
+
+        private void SelectTemplate(LabelTemplate? template)
+        {
+            if (template == null) return;
+            _currentTemplate = template;
+            SettingsTemplateCombo.SelectedItem = template;
+            PrintTemplateCombo.SelectedItem = template;
+            TemplateNameBox.Text = template.Name;
+            TemplatePrintWidthBox.Text = template.PrintWidthMm.ToString("0.##", CultureInfo.InvariantCulture);
+            TemplatePrintHeightBox.Text = template.PrintHeightMm.ToString("0.##", CultureInfo.InvariantCulture);
+            RenderTemplateEditor();
+        }
+
+        private void RenderTemplateEditor()
+        {
+            EditorCanvas.Children.Clear();
+            _canvasElements.Clear();
+            if (_currentTemplate == null) return;
+
+            foreach (var element in _currentTemplate.Elements)
+            {
+                var control = CreateElementControl(element);
+                AddCanvasElement(control, element);
+            }
+            HighlightSelectedElement();
+        }
+
+        private FrameworkElement CreateElementControl(TemplateElement element)
+        {
+            FrameworkElement control;
+            if (element.ElementType == TemplateElementType.Text)
+            {
+                control = new Border
+                {
+                    Width = element.Width,
+                    Height = element.Height,
+                    BorderBrush = Brushes.Transparent,
+                    BorderThickness = new Thickness(2),
+                    Background = Brushes.Transparent,
+                    Child = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }
+                };
+            }
+            else
+            {
+                control = new Border
+                {
+                    Width = element.Width,
+                    Height = element.Height,
+                    BorderBrush = Brushes.Transparent,
+                    BorderThickness = new Thickness(2),
+                    Background = Brushes.Transparent,
+                    Child = new Image { Stretch = Stretch.Uniform }
+                };
+            }
+
+            control.Tag = element;
+            control.Cursor = Cursors.SizeAll;
+            control.MouseLeftButtonDown += Element_MouseLeftButtonDown;
+            control.MouseMove += Element_MouseMove;
+            control.MouseLeftButtonUp += Element_MouseLeftButtonUp;
+            control.MouseRightButtonDown += Element_MouseRightButtonDown;
+            ApplyElementContent(control, element, GetEditorPreviewRow());
+            return control;
+        }
+
+        private FrameworkElement CreatePreviewElementControl(TemplateElement element, DynamicOrderRow? row)
+        {
+            var copy = TemplateService.Clone(element);
+            FrameworkElement control;
+            if (copy.ElementType == TemplateElementType.Text)
+            {
+                control = new Border
+                {
+                    Width = copy.Width,
+                    Height = copy.Height,
+                    Background = Brushes.Transparent,
+                    Child = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }
+                };
+            }
+            else
+            {
+                control = new Border
+                {
+                    Width = copy.Width,
+                    Height = copy.Height,
+                    Background = Brushes.Transparent,
+                    Child = new Image { Stretch = Stretch.Uniform }
+                };
+            }
+
+            control.IsHitTestVisible = false;
+            ApplyElementContent(control, copy, row);
+            return control;
+        }
+
+        private void AddCanvasElement(FrameworkElement control, TemplateElement element)
+        {
+            EditorCanvas.Children.Add(control);
+            _canvasElements.Add(control);
+            Canvas.SetLeft(control, element.X);
+            Canvas.SetTop(control, element.Y);
+        }
+
+        private void ImportButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Filter = "Excel files (*.xls;*.xlsx)|*.xls;*.xlsx|All files (*.*)|*.*",
+                Title = "选择采购订单 Excel"
+            };
+            try
+            {
+                if (dialog.ShowDialog() != true) return;
+                ImportExcelFile(dialog.FileName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("打开导入文件失败：" + ex.Message, "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ImportExcelFile(string fileName)
+        {
+            if (_currentProfile == null)
+            {
+                MessageBox.Show("请先选择字段方案。", "物料标签打印");
+                return;
+            }
+
+            try
+            {
+                _currentDocument = _excelParser.Parse(fileName, _currentProfile);
+                RowsGrid.ItemsSource = _currentDocument.Rows;
+                RowsGrid.Columns.Clear();
+                BuildDynamicColumns();
+                ParseInfoText.Text = _currentDocument.ParseMessage;
+                StatusText.Text = Path.GetFileName(fileName) + " 已导入。";
+                RefreshDefaultRowSelection();
+                SyncLabelGrid();
+                PreviewCurrentLabel();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("导入失败：" + ex.Message, "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void Window_DragEnter(object sender, DragEventArgs e)
+        {
+            HandleExcelDrag(e);
+        }
+
+        private void Window_DragOver(object sender, DragEventArgs e)
+        {
+            HandleExcelDrag(e);
+        }
+
+        private void Window_DragLeave(object sender, DragEventArgs e)
+        {
+            DropImportOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void Window_Drop(object sender, DragEventArgs e)
+        {
+            DropImportOverlay.Visibility = Visibility.Collapsed;
+            var file = GetDraggedExcelFile(e);
+            if (file == null)
+            {
+                MessageBox.Show("请拖入 .xls 或 .xlsx 文件。", "物料标签打印");
+                return;
+            }
+
+            ImportExcelFile(file);
+        }
+
+        private void HandleExcelDrag(DragEventArgs e)
+        {
+            if (GetDraggedExcelFile(e) != null)
+            {
+                e.Effects = DragDropEffects.Copy;
+                DropImportOverlay.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                e.Effects = DragDropEffects.None;
+                DropImportOverlay.Visibility = Visibility.Collapsed;
+            }
+
+            e.Handled = true;
+        }
+
+        private static string? GetDraggedExcelFile(DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return null;
+            if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return null;
+            return files.FirstOrDefault(IsExcelFile);
+        }
+
+        private static bool IsExcelFile(string path)
+        {
+            var extension = Path.GetExtension(path);
+            return string.Equals(extension, ".xls", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void BuildDynamicColumns()
+        {
+            if (_currentProfile == null) return;
+
+            RowsGrid.Columns.Add(new DataGridTextColumn
+            {
+                Header = "序号",
+                Binding = new System.Windows.Data.Binding
+                {
+                    RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(DataGridRow), 1),
+                    Path = new PropertyPath("Header")
+                },
+                IsReadOnly = true,
+                Width = DataGridLength.Auto,
+                MinWidth = 44,
+                CanUserResize = true
+            });
+
+            foreach (var field in _currentProfile.Fields)
+            {
+                if (_settingsService.HideEmptyFields && IsFieldEmpty(field.Key))
+                {
+                    continue;
+                }
+
+                RowsGrid.Columns.Add(new DataGridTextColumn
+                {
+                    Header = field.DisplayName,
+                    Binding = new System.Windows.Data.Binding($"Values[{field.Key}]")
+                    {
+                        Mode = System.Windows.Data.BindingMode.TwoWay,
+                        UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged
+                    },
+                    Width = DataGridLength.Auto,
+                    MinWidth = 72,
+                    MaxWidth = 360,
+                    CanUserResize = true
+                });
+            }
+
+            RowsGrid.Columns.Add(new DataGridTextColumn
+            {
+                Header = "包装量",
+                Binding = new System.Windows.Data.Binding("包装量")
+                {
+                    Mode = System.Windows.Data.BindingMode.TwoWay,
+                    UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged
+                },
+                Width = DataGridLength.Auto,
+                MinWidth = 80,
+                CanUserResize = true
+            });
+            RowsGrid.Columns.Add(new DataGridTextColumn { Header = "打印张数", Binding = new System.Windows.Data.Binding("打印张数"), IsReadOnly = true, Width = DataGridLength.Auto, MinWidth = 80, CanUserResize = true });
+            RowsGrid.Columns.Add(new DataGridTextColumn { Header = "拆分数量", Binding = new System.Windows.Data.Binding("拆分数量"), IsReadOnly = true, Width = DataGridLength.Auto, MinWidth = 120, CanUserResize = true });
+        }
+
+        private bool IsFieldEmpty(string key)
+        {
+            return _currentDocument.Rows.All(row => string.IsNullOrWhiteSpace(row[key]));
+        }
+
+        private void CalculateButton_Click(object sender, RoutedEventArgs e)
+        {
+            RebuildLabels();
+            SyncLabelGrid();
+            StatusText.Text = "已完成包装拆分。";
+        }
+
+        private List<DynamicPrintLabel> RebuildLabels()
+        {
+            _labels.Clear();
+            foreach (var row in _currentDocument.Rows)
+            {
+                foreach (var label in PackagingService.Split(row))
+                {
+                    _labels.Add(label);
+                }
+            }
+            return _labels.ToList();
+        }
+
+        private void PreviewCurrentLabel()
+        {
+            PrintPreviewCanvas.Children.Clear();
+            if (_currentTemplate == null || _currentDocument.Rows.Count == 0) return;
+            var row = GetPreviewPrintRow();
+            if (row == null) return;
+
+            foreach (var element in _currentTemplate.Elements)
+            {
+                var control = CreatePreviewElementControl(element, row);
+                PrintPreviewCanvas.Children.Add(control);
+                Canvas.SetLeft(control, element.X);
+                Canvas.SetTop(control, element.Y);
+            }
+        }
+
+        private void SyncLabelGrid()
+        {
+            LabelsGrid.ItemsSource = null;
+            LabelsGrid.ItemsSource = _labels;
+        }
+
+        private void NumberedGrid_LoadingRow(object sender, DataGridRowEventArgs e)
+        {
+            e.Row.Header = e.Row.GetIndex() + 1;
+        }
+
+        private static void RefreshRowNumbers(DataGrid grid)
+        {
+            foreach (var item in grid.Items)
+            {
+                if (grid.ItemContainerGenerator.ContainerFromItem(item) is DataGridRow row)
+                {
+                    row.Header = row.GetIndex() + 1;
+                }
+            }
+        }
+
+        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        {
+            ClearEditorSelectionIfNotInSettings();
+            if (_currentTemplate == null)
+            {
+                MessageBox.Show("请先选择打印模板。", "物料标签打印");
+                return;
+            }
+
+            var labels = RebuildLabels();
+            if (labels.Count == 0)
+            {
+                MessageBox.Show("没有可打印的拆分标签。请先导入数据，并为需要打印的行填写有效包装量。", "物料标签打印");
+                return;
+            }
+
+            PreviewCurrentLabel();
+            new PrintService().Print(_currentTemplate, labels);
+        }
+
+        private void SettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            RootTabs.SelectedIndex = 1;
+        }
+
+        private void RowsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (e.Row.Item is DynamicOrderRow row)
+                {
+                    PackagingService.Split(row);
+                }
+                PreviewCurrentLabel();
+            }));
+        }
+
+        private void ContentPartsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                SaveCurrentContentParts();
+                if (_selectedElement != null)
+                {
+                    RefreshSelectedElementVisual();
+                    DrawSelectionAdorner();
+                }
+            }));
+        }
+
+        private void ContentPartsGrid_LoadingRow(object sender, DataGridRowEventArgs e)
+        {
+            NumberedGrid_LoadingRow(sender, e);
+            var menu = new ContextMenu();
+            var item = new MenuItem
+            {
+                Header = "删除片段",
+                DataContext = e.Row.Item
+            };
+            item.Click += DeleteContentPartFromMenu_Click;
+            menu.Items.Add(item);
+            e.Row.ContextMenu = menu;
+        }
+
+        private void ContentPartsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_updatingUi) return;
+            _selectedContentPart = ContentPartsGrid.SelectedItem as TemplateContentPart;
+            SyncContentPartPropertyUi(_selectedContentPart);
+        }
+
+        private void SyncContentPartPropertyUi(TemplateContentPart? part)
+        {
+            _updatingUi = true;
+            try
+            {
+                FieldPartEditorPanel.Visibility = Visibility.Collapsed;
+                FixedTextPartEditorPanel.Visibility = Visibility.Collapsed;
+                if (part == null) return;
+
+                if (part.PartType == TemplateContentPartType.Field)
+                {
+                    FieldPartEditorPanel.Visibility = Visibility.Visible;
+                    FieldCombo.SelectedValue = part.Value;
+                }
+                else if (part.PartType == TemplateContentPartType.FixedText)
+                {
+                    FixedTextPartEditorPanel.Visibility = Visibility.Visible;
+                    FixedTextBox.Text = part.Value;
+                }
+            }
+            finally
+            {
+                _updatingUi = false;
+            }
+        }
+
+        private void RowsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                RowsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+                RowsGrid.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down));
+                return;
+            }
+
+            if (e.Key == Key.Up || e.Key == Key.Down || e.Key == Key.Left || e.Key == Key.Right)
+            {
+                RowsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            }
+        }
+
+        private void PrintProfileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_syncingProfileSelection) return;
+            if (PrintProfileCombo.SelectedItem is FieldProfile profile)
+            {
+                SelectProfile(profile);
+            }
+        }
+
+        private void SettingsProfileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_syncingProfileSelection) return;
+            if (SettingsProfileCombo.SelectedItem is FieldProfile profile)
+            {
+                SelectProfile(profile);
+            }
+        }
+
+        private void NewProfileButton_Click(object sender, RoutedEventArgs e)
+        {
+            var profile = new FieldProfile
+            {
+                Name = "新字段方案",
+                IsDefault = false
+            };
+            profile.Fields.Add(new FieldDefinitionConfig { Key = "瀛楁1", DisplayName = "瀛楁1", HeaderAliases = "瀛楁1", Example = "" });
+            _profiles.Add(profile);
+            SettingsProfileCombo.ItemsSource = _profiles;
+            SelectProfile(profile);
+        }
+
+        private void SaveProfileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentProfile == null) return;
+            _fieldProfileService.SaveProfile(_currentProfile);
+            _profiles = _fieldProfileService.LoadProfiles();
+            SettingsProfileCombo.ItemsSource = _profiles;
+            PrintProfileCombo.ItemsSource = _profiles;
+            SelectProfile(_profiles.FirstOrDefault(x => x.Id == _currentProfile.Id) ?? _fieldProfileService.GetDefaultProfile());
+            StatusText.Text = "字段方案已保存。";
+        }
+
+        private void SetDefaultProfileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentProfile == null) return;
+            _currentProfile.IsDefault = true;
+            _fieldProfileService.SaveProfile(_currentProfile);
+            _profiles = _fieldProfileService.LoadProfiles();
+            SettingsProfileCombo.ItemsSource = _profiles;
+            PrintProfileCombo.ItemsSource = _profiles;
+            SelectProfile(_profiles.FirstOrDefault(x => x.Id == _currentProfile.Id) ?? _fieldProfileService.GetDefaultProfile());
+            StatusText.Text = "默认字段方案已更新。";
+        }
+
+        private void HideEmptyFieldsCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_updatingUi) return;
+            _settingsService.HideEmptyFields = HideEmptyFieldsCheckBox.IsChecked == true;
+            if (_currentDocument.Rows.Count > 0)
+            {
+                RowsGrid.Columns.Clear();
+                BuildDynamicColumns();
+            }
+        }
+
+        private void DeleteProfileButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentProfile == null) return;
+            _fieldProfileService.DeleteProfile(_currentProfile);
+            _profiles = _fieldProfileService.LoadProfiles();
+            SettingsProfileCombo.ItemsSource = _profiles;
+            PrintProfileCombo.ItemsSource = _profiles;
+            SelectProfile(_fieldProfileService.GetDefaultProfile());
+            StatusText.Text = "字段方案已删除。";
+        }
+
+        private void SettingsTemplateCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (SettingsTemplateCombo.SelectedItem is LabelTemplate template)
+            {
+                SelectTemplate(template);
+            }
+        }
+
+        private void PrintTemplateCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (PrintTemplateCombo.SelectedItem is LabelTemplate template)
+            {
+                _currentTemplate = template;
+                SettingsTemplateCombo.SelectedItem = template;
+                TemplateNameBox.Text = template.Name;
+                TemplatePrintWidthBox.Text = template.PrintWidthMm.ToString("0.##", CultureInfo.InvariantCulture);
+                TemplatePrintHeightBox.Text = template.PrintHeightMm.ToString("0.##", CultureInfo.InvariantCulture);
+                RenderTemplateEditor();
+                PreviewCurrentLabel();
+            }
+        }
+
+        private void NewTemplateButton_Click(object sender, RoutedEventArgs e)
+        {
+            var template = new LabelTemplate { Name = "新模板", PaperWidth = 420, PaperHeight = 300, PrintWidthMm = 100, PrintHeightMm = 70 };
+            _templates.Add(template);
+            SettingsTemplateCombo.ItemsSource = _templates;
+            PrintTemplateCombo.ItemsSource = _templates;
+            SelectTemplate(template);
+        }
+
+        private void SaveTemplateButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentTemplate == null) return;
+            _currentTemplate.Name = TemplateNameBox.Text.Trim();
+            _currentTemplate.PrintWidthMm = Math.Max(1, ParseDouble(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm));
+            _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
+            _currentTemplate.Elements.Clear();
+            foreach (var element in EditorCanvas.Children.OfType<FrameworkElement>().Select(x => x.Tag).OfType<TemplateElement>())
+            {
+                _currentTemplate.Elements.Add(TemplateService.Clone(element));
+            }
+            _templateService.SaveTemplate(_currentTemplate);
+            _templates = _templateService.LoadTemplates();
+            SettingsTemplateCombo.ItemsSource = _templates;
+            PrintTemplateCombo.ItemsSource = _templates;
+            SelectTemplate(_templates.FirstOrDefault(x => x.Id == _currentTemplate.Id) ?? _templates.FirstOrDefault());
+            StatusText.Text = "模板已保存。";
+        }
+
+        private void SaveAsTemplateButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentTemplate == null) return;
+            _currentTemplate.PrintWidthMm = Math.Max(1, ParseDouble(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm));
+            _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
+            var name = TemplateNameBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(name)) name = "副本模板";
+            var id = _templateService.SaveAsTemplate(_currentTemplate, name + " 副本");
+            _templates = _templateService.LoadTemplates();
+            SettingsTemplateCombo.ItemsSource = _templates;
+            PrintTemplateCombo.ItemsSource = _templates;
+            SelectTemplate(_templates.FirstOrDefault(x => x.Id == id));
+        }
+
+        private void DeleteTemplateButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentTemplate == null) return;
+            _templateService.DeleteTemplate(_currentTemplate);
+            _templates = _templateService.LoadTemplates();
+            SettingsTemplateCombo.ItemsSource = _templates;
+            PrintTemplateCombo.ItemsSource = _templates;
+            SelectTemplate(_templates.FirstOrDefault(x => x.IsDefault) ?? _templates.FirstOrDefault());
+        }
+
+        private void SetDefaultTemplateButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentTemplate == null) return;
+            _currentTemplate.IsDefault = true;
+            _templateService.SaveTemplate(_currentTemplate);
+            _templates = _templateService.LoadTemplates();
+            SettingsTemplateCombo.ItemsSource = _templates;
+            PrintTemplateCombo.ItemsSource = _templates;
+            SelectTemplate(_templates.FirstOrDefault(x => x.Id == _currentTemplate.Id) ?? _templates.FirstOrDefault());
+        }
+
+        private void AddTextButton_Click(object sender, RoutedEventArgs e) => AddElement(TemplateElementType.Text);
+        private void AddQrButton_Click(object sender, RoutedEventArgs e) => AddElement(TemplateElementType.QrCode);
+        private void AddBarcodeButton_Click(object sender, RoutedEventArgs e) => AddElement(TemplateElementType.Barcode);
+
+        private void AddElement(TemplateElementType type)
+        {
+            if (_currentTemplate == null) return;
+            var defaultField = GetDefaultFieldKey();
+            var defaultFont = Convert.ToString(FontFamilyCombo.SelectedItem);
+            var element = new TemplateElement
+            {
+                ElementType = type,
+                X = 30 + EditorCanvas.Children.Count * 12,
+                Y = 30 + EditorCanvas.Children.Count * 12,
+                Width = type == TemplateElementType.Text ? 160 : 120,
+                Height = type == TemplateElementType.Text ? 34 : 80,
+                FixedText = "",
+                BoundField = defaultField,
+                FontFamily = string.IsNullOrWhiteSpace(defaultFont) ? "Microsoft YaHei UI" : defaultFont,
+                FontSize = ParseDouble(FontSizeBox.Text, 14),
+                IsBold = BoldCheckBox.IsChecked == true,
+                IsItalic = ItalicCheckBox.IsChecked == true,
+                Foreground = NormalizeColor(ForegroundBox.Text)
+            };
+            element.ContentPartsJson = TemplateContentRenderer.SerializeParts(GetCurrentPartsForNewElement(element));
+            _currentTemplate.Elements.Add(element);
+            RenderTemplateEditor();
+            SelectElement(element);
+        }
+
+        private IEnumerable<TemplateContentPart> GetCurrentPartsForNewElement(TemplateElement element)
+        {
+            if (!string.IsNullOrWhiteSpace(element.FixedText))
+            {
+                yield return new TemplateContentPart { PartType = TemplateContentPartType.FixedText, Value = element.FixedText, SortOrder = 0 };
+            }
+            if (!string.IsNullOrWhiteSpace(element.BoundField))
+            {
+                yield return new TemplateContentPart { PartType = TemplateContentPartType.Field, Value = element.BoundField, SortOrder = 1 };
+            }
+        }
+
+        private void DeleteElementButton_Click(object sender, RoutedEventArgs e)
+        {
+            DeleteSelectedElement();
+        }
+
+        private void DeleteSelectedElement()
+        {
+            if (_currentTemplate == null || _selectedElement == null) return;
+            _currentTemplate.Elements.Remove(_selectedElement);
+            _selectedElement = null;
+            _dragElement = null;
+            _resizeElement = null;
+            _resizeThumb = null;
+            ClearGuides();
+            RenderTemplateEditor();
+            ClearElementPropertyUi();
+        }
+
+        private void ElementProperty_Changed(object sender, EventArgs e)
+        {
+            if (_updatingUi || _selectedElement == null) return;
+
+            if (ReferenceEquals(sender, FieldCombo))
+            {
+                UpdateCurrentFieldPart(Convert.ToString(FieldCombo.SelectedValue) ?? "");
+                return;
+            }
+
+            if (ReferenceEquals(sender, FixedTextBox))
+            {
+                UpdateCurrentTextPart(FixedTextBox.Text);
+                return;
+            }
+
+            _selectedElement.FontFamily = Convert.ToString(FontFamilyCombo.SelectedItem) ?? _selectedElement.FontFamily;
+            _selectedElement.FontSize = ParseDouble(FontSizeBox.Text, _selectedElement.FontSize);
+            _selectedElement.IsBold = BoldCheckBox.IsChecked == true;
+            _selectedElement.IsItalic = ItalicCheckBox.IsChecked == true;
+            _selectedElement.Foreground = NormalizeColor(ForegroundBox.Text);
+            _selectedElement.X = ParseDouble(ElementXBox.Text, _selectedElement.X);
+            _selectedElement.Y = ParseDouble(ElementYBox.Text, _selectedElement.Y);
+            _selectedElement.Width = ParseDouble(ElementWidthBox.Text, _selectedElement.Width);
+            _selectedElement.Height = ParseDouble(ElementHeightBox.Text, _selectedElement.Height);
+            ClampElementBounds(_selectedElement);
+            SaveCurrentContentParts();
+            RefreshSelectedElementVisual();
+            DrawSelectionAdorner();
+        }
+
+        private void EditorCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            EditorCanvas.Focus();
+            var element = FindElementAtPoint(e.GetPosition(EditorCanvas));
+            if (element != null)
+            {
+                SelectElement((TemplateElement)element.Tag);
+                return;
+            }
+            _selectedElement = null;
+            HighlightSelectedElement();
+            ClearElementPropertyUi();
+        }
+
+        private void Element_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is not FrameworkElement element || element.Tag is not TemplateElement model) return;
+            EditorCanvas.Focus();
+            ClearGuides();
+            SelectElement(model);
+            _dragElement = element;
+            _dragOffset = e.GetPosition(element);
+            element.CaptureMouse();
+            e.Handled = true;
+        }
+
+        private void Element_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (_dragElement == null || e.LeftButton != MouseButtonState.Pressed) return;
+            var position = e.GetPosition(EditorCanvas);
+            var left = position.X - _dragOffset.X;
+            var top = position.Y - _dragOffset.Y;
+            left = Math.Max(0, Math.Min(EditorCanvas.Width - _dragElement.ActualWidth, left));
+            top = Math.Max(0, Math.Min(EditorCanvas.Height - _dragElement.ActualHeight, top));
+            Canvas.SetLeft(_dragElement, left);
+            Canvas.SetTop(_dragElement, top);
+            UpdateGuides((TemplateElement)_dragElement.Tag, left, top);
+            if (_dragElement.Tag is TemplateElement element)
+            {
+                element.X = Canvas.GetLeft(_dragElement);
+                element.Y = Canvas.GetTop(_dragElement);
+                DrawSelectionAdorner();
+            }
+        }
+
+        private void Element_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_dragElement == null) return;
+            _dragElement.ReleaseMouseCapture();
+            _dragElement = null;
+            ClearGuides();
+            if (_selectedElement != null)
+            {
+                SyncSelectedElementUi(_selectedElement);
+                DrawSelectionAdorner();
+            }
+        }
+
+        private void Element_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is FrameworkElement element && element.Tag is TemplateElement model)
+            {
+                SelectElement(model);
+            }
+        }
+
+        private void ResizeThumb_DragStarted(object sender, DragStartedEventArgs e)
+        {
+            if (_selectedElement == null || sender is not Thumb thumb) return;
+            EditorCanvas.Focus();
+            _resizeThumb = thumb;
+            _resizeDirection = Convert.ToString(thumb.Tag) ?? "";
+            _resizeStart = new Rect(_selectedElement.X, _selectedElement.Y, _selectedElement.Width, _selectedElement.Height);
+            _resizeElement = FindElementControl(_selectedElement);
+            _resizeThumb.CaptureMouse();
+            ClearGuides();
+        }
+
+        private void ResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
+        {
+            if (_selectedElement == null || _resizeThumb == null) return;
+            var minSize = 12.0;
+            var position = Mouse.GetPosition(EditorCanvas);
+            var x = _resizeStart.X;
+            var y = _resizeStart.Y;
+            var width = _resizeStart.Width;
+            var height = _resizeStart.Height;
+
+            if (_resizeDirection.Contains("W"))
+            {
+                var right = _resizeStart.Right;
+                x = Math.Min(right - minSize, Math.Max(0, position.X));
+                width = right - x;
+            }
+            if (_resizeDirection.Contains("E"))
+            {
+                var right = Math.Max(_resizeStart.X + minSize, Math.Min(EditorCanvas.Width, position.X));
+                width = right - _resizeStart.X;
+            }
+            if (_resizeDirection.Contains("N"))
+            {
+                var bottom = _resizeStart.Bottom;
+                y = Math.Min(bottom - minSize, Math.Max(0, position.Y));
+                height = bottom - y;
+            }
+            if (_resizeDirection.Contains("S"))
+            {
+                var bottom = Math.Max(_resizeStart.Y + minSize, Math.Min(EditorCanvas.Height, position.Y));
+                height = bottom - _resizeStart.Y;
+            }
+
+            x = Math.Max(0, Math.Min(EditorCanvas.Width - minSize, x));
+            y = Math.Max(0, Math.Min(EditorCanvas.Height - minSize, y));
+            width = Math.Max(minSize, Math.Min(EditorCanvas.Width - x, width));
+            height = Math.Max(minSize, Math.Min(EditorCanvas.Height - y, height));
+
+            _selectedElement.X = x;
+            _selectedElement.Y = y;
+            _selectedElement.Width = width;
+            _selectedElement.Height = height;
+            ClampElementBounds(_selectedElement);
+            if (_resizeElement != null)
+            {
+                _resizeElement.Width = _selectedElement.Width;
+                _resizeElement.Height = _selectedElement.Height;
+                Canvas.SetLeft(_resizeElement, _selectedElement.X);
+                Canvas.SetTop(_resizeElement, _selectedElement.Y);
+                ApplyElementContent(_resizeElement, _selectedElement, GetEditorPreviewRow());
+            }
+            DrawSelectionAdorner();
+        }
+
+        private void ResizeThumb_DragCompleted(object sender, DragCompletedEventArgs e)
+        {
+            _resizeThumb?.ReleaseMouseCapture();
+            _resizeThumb = null;
+            _resizeElement = null;
+            _resizeDirection = "";
+            ClearGuides();
+            if (_selectedElement != null)
+            {
+                SyncSelectedElementUi(_selectedElement);
+                DrawSelectionAdorner();
+            }
+        }
+
+        private void Window_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (!IsTemplateEditorActive() || IsTextInputFocused())
+            {
+                return;
+            }
+
+            if (_selectedElement == null) return;
+            var step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
+            if (e.Key == Key.Delete)
+            {
+                DeleteSelectedElement();
+                e.Handled = true;
+                return;
+            }
+            switch (e.Key)
+            {
+                case Key.Left: _selectedElement.X = Math.Max(0, _selectedElement.X - step); break;
+                case Key.Right: _selectedElement.X = _selectedElement.X + step; break;
+                case Key.Up: _selectedElement.Y = Math.Max(0, _selectedElement.Y - step); break;
+                case Key.Down: _selectedElement.Y = _selectedElement.Y + step; break;
+                default: return;
+            }
+            ClampElementBounds(_selectedElement);
+            e.Handled = true;
+            RefreshSelectedElementVisual();
+            DrawSelectionAdorner();
+            SyncSelectedElementUi(_selectedElement);
+        }
+
+        private bool IsTemplateEditorActive()
+        {
+            return RootTabs.SelectedIndex == 1 && (EditorCanvas.IsKeyboardFocusWithin || AdornerCanvas.IsKeyboardFocusWithin || IsEditorElementFocused());
+        }
+
+        private bool IsEditorElementFocused()
+        {
+            var focused = Keyboard.FocusedElement as DependencyObject;
+            while (focused != null)
+            {
+                if (ReferenceEquals(focused, EditorCanvas) || ReferenceEquals(focused, AdornerCanvas))
+                {
+                    return true;
+                }
+                focused = VisualTreeHelper.GetParent(focused);
+            }
+            return RootTabs.SelectedIndex == 1 && _selectedElement != null;
+        }
+
+        private static bool IsTextInputFocused()
+        {
+            return Keyboard.FocusedElement is TextBox || Keyboard.FocusedElement is ComboBox || Keyboard.FocusedElement is DataGrid;
+        }
+
+        private void ClearEditorSelectionIfNotInSettings()
+        {
+            if (RootTabs.SelectedIndex == 1) return;
+            _selectedElement = null;
+            _dragElement = null;
+            _resizeElement = null;
+            _resizeThumb = null;
+            ClearGuides();
+            if (AdornerCanvas != null)
+            {
+                AdornerCanvas.Children.Clear();
+            }
+        }
+
+        private void RootTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!ReferenceEquals(e.OriginalSource, RootTabs)) return;
+            ClearEditorSelectionIfNotInSettings();
+        }
+
+        private void SelectElement(TemplateElement model)
+        {
+            _selectedElement = model;
+            EditorCanvas.Focus();
+            HighlightSelectedElement();
+            SyncSelectedElementUi(model);
+            DrawSelectionAdorner();
+        }
+
+        private void HighlightSelectedElement()
+        {
+            foreach (var child in EditorCanvas.Children.OfType<FrameworkElement>())
+            {
+                if (child is Border border && child.Tag is TemplateElement model)
+                {
+                    border.BorderBrush = ReferenceEquals(model, _selectedElement) ? Brushes.DodgerBlue : Brushes.Transparent;
+                }
+            }
+            DrawSelectionAdorner();
+        }
+
+        private void DrawSelectionAdorner()
+        {
+            AdornerCanvas.Children.Clear();
+            if (_selectedElement == null) return;
+
+            var rect = new Border
+            {
+                Width = _selectedElement.Width,
+                Height = _selectedElement.Height,
+                BorderBrush = Brushes.DodgerBlue,
+                BorderThickness = new Thickness(1),
+                IsHitTestVisible = false
+            };
+            AdornerCanvas.Children.Add(rect);
+            Canvas.SetLeft(rect, _selectedElement.X);
+            Canvas.SetTop(rect, _selectedElement.Y);
+
+            AddResizeThumb("NW", _selectedElement.X, _selectedElement.Y, Cursors.SizeNWSE);
+            AddResizeThumb("N", _selectedElement.X + _selectedElement.Width / 2, _selectedElement.Y, Cursors.SizeNS);
+            AddResizeThumb("NE", _selectedElement.X + _selectedElement.Width, _selectedElement.Y, Cursors.SizeNESW);
+            AddResizeThumb("E", _selectedElement.X + _selectedElement.Width, _selectedElement.Y + _selectedElement.Height / 2, Cursors.SizeWE);
+            AddResizeThumb("SE", _selectedElement.X + _selectedElement.Width, _selectedElement.Y + _selectedElement.Height, Cursors.SizeNWSE);
+            AddResizeThumb("S", _selectedElement.X + _selectedElement.Width / 2, _selectedElement.Y + _selectedElement.Height, Cursors.SizeNS);
+            AddResizeThumb("SW", _selectedElement.X, _selectedElement.Y + _selectedElement.Height, Cursors.SizeNESW);
+            AddResizeThumb("W", _selectedElement.X, _selectedElement.Y + _selectedElement.Height / 2, Cursors.SizeWE);
+        }
+
+        private void AddResizeThumb(string direction, double x, double y, Cursor cursor)
+        {
+            var thumb = new Thumb
+            {
+                Width = 9,
+                Height = 9,
+                Background = Brushes.White,
+                BorderBrush = Brushes.DodgerBlue,
+                BorderThickness = new Thickness(1),
+                Cursor = cursor,
+                Tag = direction
+            };
+            thumb.IsHitTestVisible = true;
+            thumb.DragStarted += ResizeThumb_DragStarted;
+            thumb.DragDelta += ResizeThumb_DragDelta;
+            thumb.DragCompleted += ResizeThumb_DragCompleted;
+            AdornerCanvas.Children.Add(thumb);
+            Canvas.SetLeft(thumb, x - thumb.Width / 2);
+            Canvas.SetTop(thumb, y - thumb.Height / 2);
+        }
+
+        private FrameworkElement? FindElementControl(TemplateElement model)
+        {
+            return EditorCanvas.Children
+                .OfType<FrameworkElement>()
+                .FirstOrDefault(child => ReferenceEquals(child.Tag, model));
+        }
+
+        private void RefreshSelectedElementVisual()
+        {
+            if (_selectedElement == null) return;
+            var control = FindElementControl(_selectedElement);
+            if (control == null)
+            {
+                RenderTemplateEditor();
+                return;
+            }
+
+            control.Width = _selectedElement.Width;
+            control.Height = _selectedElement.Height;
+            Canvas.SetLeft(control, _selectedElement.X);
+            Canvas.SetTop(control, _selectedElement.Y);
+            ApplyElementContent(control, _selectedElement, GetEditorPreviewRow());
+            HighlightSelectedElement();
+        }
+
+        private void ClearElementPropertyUi()
+        {
+            _updatingUi = true;
+            try
+            {
+                FieldCombo.SelectedIndex = -1;
+                FixedTextBox.Text = "";
+                FieldPartEditorPanel.Visibility = Visibility.Collapsed;
+                FixedTextPartEditorPanel.Visibility = Visibility.Collapsed;
+                _selectedContentPart = null;
+                _currentContentParts.Clear();
+                ContentPartsGrid.ItemsSource = _currentContentParts;
+                FontSizeBox.Text = "";
+                BoldCheckBox.IsChecked = false;
+                ItalicCheckBox.IsChecked = false;
+                ForegroundBox.Text = "";
+                ElementXBox.Text = "";
+                ElementYBox.Text = "";
+                ElementWidthBox.Text = "";
+                ElementHeightBox.Text = "";
+            }
+            finally
+            {
+                _updatingUi = false;
+            }
+        }
+
+        private void LoadContentParts(TemplateElement model)
+        {
+            _selectedContentPart = null;
+            _currentContentParts.Clear();
+            foreach (var part in GetPartsForElement(model))
+            {
+                _currentContentParts.Add(part);
+            }
+
+            ContentPartsGrid.ItemsSource = _currentContentParts;
+            ContentPartsGrid.SelectedItem = _currentContentParts.FirstOrDefault();
+            _selectedContentPart = ContentPartsGrid.SelectedItem as TemplateContentPart;
+            SyncContentPartPropertyUi(_selectedContentPart);
+        }
+
+        private void EnsureContentPartsLoaded(TemplateElement model)
+        {
+            if (!ReferenceEquals(ContentPartsGrid.ItemsSource, _currentContentParts))
+            {
+                LoadContentParts(model);
+            }
+        }
+
+        private void ClearGuides()
+        {
+            if (VerticalGuide != null) VerticalGuide.Visibility = Visibility.Collapsed;
+            if (HorizontalGuide != null) HorizontalGuide.Visibility = Visibility.Collapsed;
+        }
+
+        private void ClampElementBounds(TemplateElement element)
+        {
+            const double minSize = 12.0;
+            element.Width = Math.Max(minSize, Math.Min(EditorCanvas.Width, element.Width));
+            element.Height = Math.Max(minSize, Math.Min(EditorCanvas.Height, element.Height));
+            element.X = Math.Max(0, Math.Min(EditorCanvas.Width - element.Width, element.X));
+            element.Y = Math.Max(0, Math.Min(EditorCanvas.Height - element.Height, element.Y));
+        }
+
+        private string GetDefaultFieldKey()
+        {
+            var selected = Convert.ToString(FieldCombo.SelectedValue);
+            if (!string.IsNullOrWhiteSpace(selected)) return selected;
+            return _currentProfile?.Fields.FirstOrDefault()?.Key ?? "";
+        }
+
+        private void UpdateCurrentFieldPart(string fieldKey)
+        {
+            if (_selectedElement == null || string.IsNullOrWhiteSpace(fieldKey)) return;
+            EnsureContentPartsLoaded(_selectedElement);
+            var fieldPart = _selectedContentPart != null && _selectedContentPart.PartType == TemplateContentPartType.Field
+                ? _selectedContentPart
+                : ContentPartsGrid.SelectedItem as TemplateContentPart;
+            if (fieldPart == null || fieldPart.PartType != TemplateContentPartType.Field)
+            {
+                return;
+            }
+
+            fieldPart.Value = fieldKey;
+            SaveCurrentContentParts();
+            RefreshCurrentContentPartVisual();
+        }
+
+        private void UpdateCurrentTextPart(string text)
+        {
+            if (_selectedElement == null) return;
+            EnsureContentPartsLoaded(_selectedElement);
+            var textPart = _selectedContentPart != null && _selectedContentPart.PartType == TemplateContentPartType.FixedText
+                ? _selectedContentPart
+                : ContentPartsGrid.SelectedItem as TemplateContentPart;
+            if (textPart == null || textPart.PartType != TemplateContentPartType.FixedText)
+            {
+                return;
+            }
+
+            textPart.Value = text ?? "";
+            SaveCurrentContentParts();
+            RefreshCurrentContentPartVisual();
+        }
+
+        private void RefreshCurrentContentPartVisual()
+        {
+            ContentPartsGrid.Items.Refresh();
+            RefreshRowNumbers(ContentPartsGrid);
+            RefreshSelectedElementVisual();
+            DrawSelectionAdorner();
+        }
+
+        private void SyncSelectedElementUi(TemplateElement model)
+        {
+            _updatingUi = true;
+            try
+            {
+                LoadContentParts(model);
+                SyncContentPartPropertyUi(_selectedContentPart);
+                FontFamilyCombo.SelectedItem = model.FontFamily;
+                FontSizeBox.Text = model.FontSize.ToString(CultureInfo.InvariantCulture);
+                BoldCheckBox.IsChecked = model.IsBold;
+                ItalicCheckBox.IsChecked = model.IsItalic;
+                ForegroundBox.Text = model.Foreground;
+                ElementXBox.Text = model.X.ToString("0.##", CultureInfo.InvariantCulture);
+                ElementYBox.Text = model.Y.ToString("0.##", CultureInfo.InvariantCulture);
+                ElementWidthBox.Text = model.Width.ToString("0.##", CultureInfo.InvariantCulture);
+                ElementHeightBox.Text = model.Height.ToString("0.##", CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                _updatingUi = false;
+            }
+        }
+
+        private void SyncTemplateEditor()
+        {
+            if (_currentTemplate == null) return;
+            TemplateNameBox.Text = _currentTemplate.Name;
+            TemplatePrintWidthBox.Text = _currentTemplate.PrintWidthMm.ToString("0.##", CultureInfo.InvariantCulture);
+            TemplatePrintHeightBox.Text = _currentTemplate.PrintHeightMm.ToString("0.##", CultureInfo.InvariantCulture);
+            RenderTemplateEditor();
+            PreviewCurrentLabel();
+        }
+
+        private void UpdateGuides(TemplateElement element, double left, double top)
+        {
+            var others = _currentTemplate?.Elements.Where(x => !ReferenceEquals(x, element)).ToList() ?? new List<TemplateElement>();
+            var verticalCandidates = new List<double> { 0, EditorCanvas.Width / 2, EditorCanvas.Width };
+            var horizontalCandidates = new List<double> { 0, EditorCanvas.Height / 2, EditorCanvas.Height };
+            foreach (var other in others)
+            {
+                verticalCandidates.Add(other.X);
+                verticalCandidates.Add(other.X + other.Width / 2);
+                verticalCandidates.Add(other.X + other.Width);
+                horizontalCandidates.Add(other.Y);
+                horizontalCandidates.Add(other.Y + other.Height / 2);
+                horizontalCandidates.Add(other.Y + other.Height);
+            }
+
+            var verticalMatch = FindAxisSnap(verticalCandidates, left, element.Width);
+            if (verticalMatch != null)
+            {
+                Canvas.SetLeft(VerticalGuide, verticalMatch.Guide);
+                VerticalGuide.Visibility = Visibility.Visible;
+                left = verticalMatch.NewStart;
+                Canvas.SetLeft(_dragElement, left);
+                element.X = left;
+            }
+            else
+            {
+                VerticalGuide.Visibility = Visibility.Collapsed;
+            }
+
+            var horizontalMatch = FindAxisSnap(horizontalCandidates, top, element.Height);
+            if (horizontalMatch != null)
+            {
+                Canvas.SetTop(HorizontalGuide, horizontalMatch.Guide);
+                HorizontalGuide.Visibility = Visibility.Visible;
+                top = horizontalMatch.NewStart;
+                Canvas.SetTop(_dragElement, top);
+                element.Y = top;
+            }
+            else
+            {
+                HorizontalGuide.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private static AxisSnap? FindAxisSnap(IEnumerable<double> candidates, double start, double size)
+        {
+            var points = new[]
+            {
+                new { Position = start, Offset = 0.0 },
+                new { Position = start + size / 2, Offset = size / 2 },
+                new { Position = start + size, Offset = size }
+            };
+            var best = candidates.SelectMany(candidate => points.Select(point => new AxisSnap
+            {
+                Guide = candidate,
+                NewStart = candidate - point.Offset,
+                Distance = Math.Abs(candidate - point.Position)
+            })).OrderBy(x => x.Distance).FirstOrDefault();
+            return best != null && best.Distance <= 8 ? best : null;
+        }
+
+        private sealed class AxisSnap
+        {
+            public double Guide { get; set; }
+            public double NewStart { get; set; }
+            public double Distance { get; set; }
+        }
+
+        private static double Snap(double value) => Math.Round(value / 10.0) * 10.0;
+        private static double ParseDouble(string? text, double fallback) => double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var value) ? value : fallback;
+
+        private void RefreshDefaultRowSelection()
+        {
+            _selectedRow = _currentDocument.Rows.FirstOrDefault();
+            if (_selectedRow != null)
+            {
+                PackagingService.Split(_selectedRow);
+            }
+        }
+
+        private FrameworkElement? FindElementAtPoint(Point point)
+        {
+            foreach (var child in EditorCanvas.Children.OfType<FrameworkElement>().Reverse())
+            {
+                var left = Canvas.GetLeft(child);
+                var top = Canvas.GetTop(child);
+                if (point.X >= left && point.X <= left + child.ActualWidth && point.Y >= top && point.Y <= top + child.ActualHeight)
+                {
+                    return child;
+                }
+            }
+            return null;
+        }
+
+        private void ApplyElementContent(FrameworkElement control, TemplateElement element, DynamicOrderRow? row)
+        {
+            var value = TemplateContentRenderer.Render(element, row);
+            if (control is Border border && border.Child is TextBlock textBlock)
+            {
+                textBlock.Text = value;
+                textBlock.FontFamily = new FontFamily(element.FontFamily);
+                textBlock.FontSize = element.FontSize;
+                textBlock.FontWeight = element.IsBold ? FontWeights.Bold : FontWeights.Normal;
+                textBlock.FontStyle = element.IsItalic ? FontStyles.Italic : FontStyles.Normal;
+                textBlock.Foreground = SafeBrush(element.Foreground);
+                return;
+            }
+
+            if (control is Border imageBorder && imageBorder.Child is Image image)
+            {
+                var format = element.ElementType == TemplateElementType.QrCode ? BarcodeFormat.QR_CODE : BarcodeFormat.CODE_128;
+                image.Source = BarcodeService.Generate(value, format, (int)element.Width, (int)element.Height);
+            }
+        }
+
+        private List<TemplateContentPart> GetPartsForElement(TemplateElement element)
+        {
+            var parts = TemplateContentRenderer.ParseParts(element.ContentPartsJson);
+            if (parts.Count == 0)
+            {
+                parts = TemplateContentRenderer.FromLegacy(element);
+            }
+            return NormalizeContentParts(parts);
+        }
+
+        private static List<TemplateContentPart> NormalizeContentParts(IEnumerable<TemplateContentPart> parts)
+        {
+            return parts.OrderBy(x => x.SortOrder).Select((part, index) => new TemplateContentPart
+            {
+                PartType = part.PartType == TemplateContentPartType.Separator ? TemplateContentPartType.FixedText : part.PartType,
+                Value = part.Value,
+                SortOrder = index
+            }).ToList();
+        }
+
+        private void SaveCurrentContentParts()
+        {
+            if (_selectedElement == null) return;
+            var ordered = _currentContentParts.Select((part, index) =>
+            {
+                part.SortOrder = index;
+                return part;
+            }).ToList();
+            _selectedElement.ContentPartsJson = TemplateContentRenderer.SerializeParts(ordered);
+            _selectedElement.FormatText = string.Concat(ordered.Select(part => part.PartType == TemplateContentPartType.Field ? "{字段}" : part.Value));
+            _selectedElement.BoundField = ordered.FirstOrDefault(x => x.PartType == TemplateContentPartType.Field)?.Value ?? "";
+        }
+
+        private void AddFixedPartButton_Click(object sender, RoutedEventArgs e) => AddPart(TemplateContentPartType.FixedText, "文本");
+        private void AddFieldPartButton_Click(object sender, RoutedEventArgs e)
+        {
+            var field = Convert.ToString(FieldCombo.SelectedValue);
+            if (string.IsNullOrWhiteSpace(field))
+            {
+                field = GetDefaultFieldKey();
+            }
+
+            if (string.IsNullOrWhiteSpace(field))
+            {
+                MessageBox.Show("当前字段方案没有可绑定字段。", "物料标签打印");
+                return;
+            }
+
+            AddPart(TemplateContentPartType.Field, field);
+        }
+
+        private void AddPart(TemplateContentPartType type, string value)
+        {
+            if (!TryGetSelectedElementForContentEdit(out var element)) return;
+            EnsureContentPartsLoaded(element);
+            var part = new TemplateContentPart { PartType = type, Value = value, SortOrder = _currentContentParts.Count };
+            _currentContentParts.Add(part);
+            SaveCurrentContentParts();
+            ContentPartsGrid.SelectedItem = part;
+            _selectedContentPart = part;
+            SyncContentPartPropertyUi(part);
+            RefreshRowNumbers(ContentPartsGrid);
+            RefreshSelectedElementVisual();
+            DrawSelectionAdorner();
+        }
+
+        private void DeleteContentPartFromMenu_Click(object sender, RoutedEventArgs e)
+        {
+            if (!TryGetSelectedElementForContentEdit(out _)) return;
+            if (sender is not MenuItem menuItem || menuItem.DataContext is not TemplateContentPart part) return;
+            DeleteContentPart(part);
+        }
+
+        private void DeleteContentPart(TemplateContentPart part)
+        {
+            if (!TryGetSelectedElementForContentEdit(out var element)) return;
+            if (part == null) return;
+            EnsureContentPartsLoaded(element);
+            var target = _currentContentParts.FirstOrDefault(x => ReferenceEquals(x, part))
+                ?? _currentContentParts.FirstOrDefault(x => x.SortOrder == part.SortOrder && x.Value == part.Value && x.PartType == part.PartType);
+            if (target != null)
+            {
+                _currentContentParts.Remove(target);
+            }
+            _selectedContentPart = null;
+            SaveCurrentContentParts();
+            RefreshRowNumbers(ContentPartsGrid);
+            RefreshSelectedElementVisual();
+            DrawSelectionAdorner();
+        }
+
+        private void MovePartUpButton_Click(object sender, RoutedEventArgs e) => MoveSelectedPart(-1);
+        private void MovePartDownButton_Click(object sender, RoutedEventArgs e) => MoveSelectedPart(1);
+
+        private void MoveSelectedPart(int delta)
+        {
+            if (!TryGetSelectedElementForContentEdit(out var element)) return;
+            if (ContentPartsGrid.SelectedItem is not TemplateContentPart selected) return;
+            EnsureContentPartsLoaded(element);
+            var index = _currentContentParts.IndexOf(selected);
+            var next = index + delta;
+            if (index < 0 || next < 0 || next >= _currentContentParts.Count) return;
+            _currentContentParts.Move(index, next);
+            SaveCurrentContentParts();
+            ContentPartsGrid.SelectedItem = selected;
+            _selectedContentPart = selected;
+            RefreshRowNumbers(ContentPartsGrid);
+            RefreshSelectedElementVisual();
+            DrawSelectionAdorner();
+        }
+
+        private bool TryGetSelectedElementForContentEdit(out TemplateElement element)
+        {
+            element = _selectedElement!;
+            if (_selectedElement != null) return true;
+            MessageBox.Show("请先选择一个标签元素。", "物料标签打印");
+            return false;
+        }
+
+        private void ElementProperty_Changed(object sender, RoutedEventArgs e) => ElementProperty_Changed(sender, (EventArgs)e);
+        private void ElementProperty_Changed(object sender, TextChangedEventArgs e) => ElementProperty_Changed(sender, (EventArgs)e);
+        private void ElementProperty_Changed(object sender, SelectionChangedEventArgs e) => ElementProperty_Changed(sender, (EventArgs)e);
+
+        private static T? FindVisualParent<T>(DependencyObject? child) where T : DependencyObject
+        {
+            var current = child;
+            while (current != null)
+            {
+                if (current is T match) return match;
+                try
+                {
+                    current = VisualTreeHelper.GetParent(current);
+                }
+                catch (InvalidOperationException)
+                {
+                    return null;
+                }
+            }
+            return null;
+        }
+
+        private DynamicOrderRow GetEditorPreviewRow()
+        {
+            return _currentDocument.Rows.FirstOrDefault() ?? _designPreviewRow;
+        }
+
+        private DynamicOrderRow? GetPreviewPrintRow()
+        {
+            if (_selectedRow == null) return _currentDocument.Rows.FirstOrDefault() ?? _designPreviewRow;
+            var labels = PackagingService.Split(_selectedRow);
+            if (labels.Count == 0) return _selectedRow;
+            return PrintService.CreatePrintRow(labels[0]);
+        }
+
+        private static DynamicOrderRow CreateDesignPreviewRow()
+        {
+            var row = new DynamicOrderRow();
+            row["采购订单编号"] = "CG202606034";
+            row["供货单位"] = "福建恒力汽车空调配件有限公司";
+            row["存货编码"] = "30501000632";
+            row["存货名称"] = "进液管";
+            row["规格型号"] = "WIC202-504/ø16.5*50.75*41.5";
+            row["图号"] = "HL-WIC202-504";
+            row["主产品图号"] = "HL-WIC202";
+            row["单位"] = "个";
+            row["数量"] = "1000";
+            row["计划到货日期"] = "2026-06-30";
+            row["瀛樿揣缂栫爜"] = "30501000632";
+            row["瀛樿揣鍚嶇О"] = "进液管";
+            row["瑙勬牸鍨嬪彿"] = "WIC202-504/ø16.5*50.75*41.5";
+            row["鍥惧彿"] = "HL-WIC202-504";
+            row["涓讳骇鍝佸浘鍙"] = "HL-WIC202";
+            row["鍗曚綅"] = "个";
+            row["鏁伴噺"] = "1000";
+            row["璁″垝鍒拌揣鏃ユ湡"] = "2026-06-30";
+            SetPackageQuantity(row, 300);
+            PackagingService.Split(row);
+            return row;
+        }
+
+        private static void SetPackageQuantity(DynamicOrderRow row, int quantity)
+        {
+            var property = typeof(DynamicOrderRow).GetProperties()
+                .FirstOrDefault(x => x.PropertyType == typeof(int?) && x.Name.Contains("閲"));
+            property?.SetValue(row, quantity);
+        }
+
+        private static string NormalizeColor(string? color)
+        {
+            var value = color ?? "";
+            return string.IsNullOrWhiteSpace(value) ? "#111827" : value.Trim();
+        }
+
+        private static Brush SafeBrush(string? color)
+        {
+            try
+            {
+                return (SolidColorBrush)new BrushConverter().ConvertFromString(NormalizeColor(color));
+            }
+            catch
+            {
+                return Brushes.Black;
+            }
+        }
+    }
+}

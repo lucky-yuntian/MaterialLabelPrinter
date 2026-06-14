@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Data.SQLite;
+using System.IO;
+using System.Linq;
+using MaterialLabelPrinter.App.Models;
+
+namespace MaterialLabelPrinter.App.Services
+{
+    public static class DatabaseService
+    {
+        public static string DatabasePath
+        {
+            get
+            {
+                var overridePath = Environment.GetEnvironmentVariable("MATERIAL_LABEL_DB_PATH");
+                if (!string.IsNullOrWhiteSpace(overridePath)) return overridePath;
+                return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "MaterialLabelPrinter.db");
+            }
+        }
+
+        public static string ConnectionString => $"Data Source={DatabasePath};Version=3;";
+
+        public static void Initialize()
+        {
+            var directory = Path.GetDirectoryName(DatabasePath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            if (!File.Exists(DatabasePath))
+            {
+                SQLiteConnection.CreateFile(DatabasePath);
+            }
+            using var connection = new SQLiteConnection(ConnectionString);
+            connection.Open();
+            Execute(connection, @"
+CREATE TABLE IF NOT EXISTS LabelTemplates (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Name TEXT NOT NULL,
+    IsDefault INTEGER NOT NULL DEFAULT 0,
+    PaperWidth REAL NOT NULL,
+    PaperHeight REAL NOT NULL,
+    PrintWidthMm REAL NOT NULL DEFAULT 100,
+    PrintHeightMm REAL NOT NULL DEFAULT 70,
+    CreatedAt TEXT NOT NULL,
+    UpdatedAt TEXT NOT NULL
+);");
+            Execute(connection, @"
+CREATE TABLE IF NOT EXISTS TemplateElements (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    TemplateId INTEGER NOT NULL,
+    ElementType TEXT NOT NULL,
+    X REAL NOT NULL,
+    Y REAL NOT NULL,
+    Width REAL NOT NULL,
+    Height REAL NOT NULL,
+    FixedText TEXT,
+    BoundField TEXT,
+    FormatText TEXT,
+    FontSize REAL NOT NULL,
+    FontFamily TEXT,
+    IsBold INTEGER NOT NULL DEFAULT 0,
+    IsItalic INTEGER NOT NULL DEFAULT 0,
+    Foreground TEXT,
+    BarcodeFormat TEXT,
+    FOREIGN KEY (TemplateId) REFERENCES LabelTemplates(Id)
+);");
+            Execute(connection, @"
+CREATE TABLE IF NOT EXISTS FieldProfiles (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Name TEXT NOT NULL,
+    IsDefault INTEGER NOT NULL DEFAULT 0,
+    CreatedAt TEXT NOT NULL,
+    UpdatedAt TEXT NOT NULL
+);");
+            Execute(connection, @"
+CREATE TABLE IF NOT EXISTS FieldDefinitions (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ProfileId INTEGER NOT NULL,
+    FieldKey TEXT NOT NULL,
+    DisplayName TEXT NOT NULL,
+    HeaderAliases TEXT,
+    DataType TEXT NOT NULL,
+    FieldScope TEXT NOT NULL DEFAULT 'Detail',
+    IsRequired INTEGER NOT NULL DEFAULT 0,
+    IsKeyField INTEGER NOT NULL DEFAULT 0,
+    SortOrder INTEGER NOT NULL,
+    Example TEXT,
+    FOREIGN KEY (ProfileId) REFERENCES FieldProfiles(Id)
+);");
+            Execute(connection, @"
+CREATE TABLE IF NOT EXISTS AppSettings (
+    Key TEXT PRIMARY KEY,
+    Value TEXT NOT NULL
+);");
+            Execute(connection, @"
+CREATE TABLE IF NOT EXISTS ImportBatches (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    SourceFile TEXT NOT NULL,
+    OrderNumber TEXT,
+    SupplierName TEXT,
+    ImportedAt TEXT NOT NULL
+);");
+            Execute(connection, @"
+CREATE TABLE IF NOT EXISTS OrderRows (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ImportBatchId INTEGER NOT NULL,
+    RowIndex INTEGER NOT NULL,
+    RawJson TEXT NOT NULL,
+    PackageQuantity INTEGER,
+    LabelCount INTEGER,
+    SplitQuantities TEXT,
+    FOREIGN KEY (ImportBatchId) REFERENCES ImportBatches(Id)
+);");
+            EnsureColumn(connection, "LabelTemplates", "IsDefault", "INTEGER NOT NULL DEFAULT 0");
+            EnsureColumn(connection, "LabelTemplates", "PrintWidthMm", "REAL NOT NULL DEFAULT 100");
+            EnsureColumn(connection, "LabelTemplates", "PrintHeightMm", "REAL NOT NULL DEFAULT 70");
+            EnsureColumn(connection, "TemplateElements", "FontFamily", "TEXT");
+            EnsureColumn(connection, "TemplateElements", "IsBold", "INTEGER NOT NULL DEFAULT 0");
+            EnsureColumn(connection, "TemplateElements", "IsItalic", "INTEGER NOT NULL DEFAULT 0");
+            EnsureColumn(connection, "TemplateElements", "Foreground", "TEXT");
+            EnsureColumn(connection, "TemplateElements", "ContentPartsJson", "TEXT");
+            EnsureColumn(connection, "FieldDefinitions", "FieldScope", "TEXT NOT NULL DEFAULT 'Detail'");
+        }
+
+        private static void Execute(SQLiteConnection connection, string sql)
+        {
+            using var command = new SQLiteCommand(sql, connection);
+            command.ExecuteNonQuery();
+        }
+
+        private static void EnsureColumn(SQLiteConnection connection, string tableName, string columnName, string definition)
+        {
+            using var query = new SQLiteCommand($"PRAGMA table_info({tableName});", connection);
+            using var reader = query.ExecuteReader();
+            while (reader.Read())
+            {
+                if (string.Equals(Convert.ToString(reader["name"]), columnName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+            }
+
+            Execute(connection, $"ALTER TABLE {tableName} ADD COLUMN {columnName} {definition};");
+        }
+
+        public static long SaveTemplate(string name, double paperWidth, double paperHeight, IEnumerable<TemplateElement> elements)
+        {
+            return SaveTemplate(new LabelTemplate
+            {
+                Name = name,
+                PaperWidth = paperWidth,
+                PaperHeight = paperHeight,
+                PrintWidthMm = 100,
+                PrintHeightMm = 70
+            }, elements);
+        }
+
+        public static long SaveTemplate(LabelTemplate template, IEnumerable<TemplateElement> elements)
+        {
+            Initialize();
+            using var connection = new SQLiteConnection(ConnectionString);
+            connection.Open();
+            using var transaction = connection.BeginTransaction();
+
+            var now = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            if (template.IsDefault)
+            {
+                using var resetDefault = new SQLiteCommand("UPDATE LabelTemplates SET IsDefault = 0;", connection, transaction);
+                resetDefault.ExecuteNonQuery();
+            }
+
+            var isUpdate = template.Id > 0;
+            using var templateCommand = new SQLiteCommand(isUpdate
+                ? @"UPDATE LabelTemplates SET Name = @Name, IsDefault = @IsDefault, PaperWidth = @PaperWidth, PaperHeight = @PaperHeight, PrintWidthMm = @PrintWidthMm, PrintHeightMm = @PrintHeightMm, UpdatedAt = @UpdatedAt WHERE Id = @Id;"
+                : @"INSERT INTO LabelTemplates (Name, IsDefault, PaperWidth, PaperHeight, PrintWidthMm, PrintHeightMm, CreatedAt, UpdatedAt)
+VALUES (@Name, @IsDefault, @PaperWidth, @PaperHeight, @PrintWidthMm, @PrintHeightMm, @CreatedAt, @UpdatedAt);
+SELECT last_insert_rowid();", connection, transaction);
+            templateCommand.Parameters.AddWithValue("@Id", template.Id);
+            templateCommand.Parameters.AddWithValue("@Name", template.Name);
+            templateCommand.Parameters.AddWithValue("@IsDefault", template.IsDefault ? 1 : 0);
+            templateCommand.Parameters.AddWithValue("@PaperWidth", template.PaperWidth);
+            templateCommand.Parameters.AddWithValue("@PaperHeight", template.PaperHeight);
+            templateCommand.Parameters.AddWithValue("@PrintWidthMm", template.PrintWidthMm <= 0 ? 100 : template.PrintWidthMm);
+            templateCommand.Parameters.AddWithValue("@PrintHeightMm", template.PrintHeightMm <= 0 ? 70 : template.PrintHeightMm);
+            templateCommand.Parameters.AddWithValue("@CreatedAt", now);
+            templateCommand.Parameters.AddWithValue("@UpdatedAt", now);
+            var templateId = isUpdate ? template.Id : (long)templateCommand.ExecuteScalar();
+
+            using (var deleteCommand = new SQLiteCommand("DELETE FROM TemplateElements WHERE TemplateId = @TemplateId;", connection, transaction))
+            {
+                deleteCommand.Parameters.AddWithValue("@TemplateId", templateId);
+                deleteCommand.ExecuteNonQuery();
+            }
+
+            foreach (var element in elements)
+            {
+                using var elementCommand = new SQLiteCommand(@"
+INSERT INTO TemplateElements
+(TemplateId, ElementType, X, Y, Width, Height, FixedText, BoundField, FormatText, ContentPartsJson, FontSize, FontFamily, IsBold, IsItalic, Foreground, BarcodeFormat)
+VALUES
+(@TemplateId, @ElementType, @X, @Y, @Width, @Height, @FixedText, @BoundField, @FormatText, @ContentPartsJson, @FontSize, @FontFamily, @IsBold, @IsItalic, @Foreground, @BarcodeFormat);", connection, transaction);
+                elementCommand.Parameters.AddWithValue("@TemplateId", templateId);
+                elementCommand.Parameters.AddWithValue("@ElementType", element.ElementType.ToString());
+                elementCommand.Parameters.AddWithValue("@X", element.X);
+                elementCommand.Parameters.AddWithValue("@Y", element.Y);
+                elementCommand.Parameters.AddWithValue("@Width", element.Width);
+                elementCommand.Parameters.AddWithValue("@Height", element.Height);
+                elementCommand.Parameters.AddWithValue("@FixedText", element.FixedText);
+                elementCommand.Parameters.AddWithValue("@BoundField", element.BoundField);
+                elementCommand.Parameters.AddWithValue("@FormatText", element.FormatText);
+                elementCommand.Parameters.AddWithValue("@ContentPartsJson", element.ContentPartsJson);
+                elementCommand.Parameters.AddWithValue("@FontSize", element.FontSize);
+                elementCommand.Parameters.AddWithValue("@FontFamily", element.FontFamily);
+                elementCommand.Parameters.AddWithValue("@IsBold", element.IsBold ? 1 : 0);
+                elementCommand.Parameters.AddWithValue("@IsItalic", element.IsItalic ? 1 : 0);
+                elementCommand.Parameters.AddWithValue("@Foreground", element.Foreground);
+                elementCommand.Parameters.AddWithValue("@BarcodeFormat", element.BarcodeFormat);
+                elementCommand.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+            return templateId;
+        }
+
+        public static SQLiteConnection OpenConnection()
+        {
+            Initialize();
+            var connection = new SQLiteConnection(ConnectionString);
+            connection.Open();
+            return connection;
+        }
+    }
+}
