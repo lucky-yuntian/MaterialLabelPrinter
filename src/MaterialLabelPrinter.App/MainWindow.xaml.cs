@@ -132,7 +132,6 @@ namespace MaterialLabelPrinter.App
             if (_currentProfile != null && _currentProfile.Id == selectedProfile.Id && ReferenceEquals(SettingsProfileCombo.SelectedItem, selectedProfile) && ReferenceEquals(PrintProfileCombo.SelectedItem, selectedProfile))
             {
                 FieldCombo.ItemsSource = GetBindableFields(selectedProfile);
-                UpdateDefaultBadges();
                 return;
             }
 
@@ -152,7 +151,6 @@ namespace MaterialLabelPrinter.App
             {
                 _syncingProfileSelection = false;
             }
-            UpdateDefaultBadges();
         }
 
         private static IReadOnlyList<FieldDefinition> GetBindableFields(FieldProfile profile)
@@ -184,23 +182,9 @@ namespace MaterialLabelPrinter.App
                 _syncingTemplateSelection = false;
             }
 
-            UpdateDefaultBadges();
             ApplyTemplateCanvasSize(selectedTemplate);
             RenderTemplateEditor();
             PreviewCurrentLabel();
-        }
-
-        private void UpdateDefaultBadges()
-        {
-            if (ProfileDefaultBadge != null)
-            {
-                ProfileDefaultBadge.Visibility = _currentProfile?.IsDefault == true ? Visibility.Visible : Visibility.Collapsed;
-            }
-
-            if (TemplateDefaultBadge != null)
-            {
-                TemplateDefaultBadge.Visibility = _currentTemplate?.IsDefault == true ? Visibility.Visible : Visibility.Collapsed;
-            }
         }
 
         private void RenderTemplateEditor()
@@ -647,6 +631,25 @@ namespace MaterialLabelPrinter.App
             e.Row.ContextMenu = menu;
         }
 
+        private void ProfileFieldsGrid_LoadingRow(object sender, DataGridRowEventArgs e)
+        {
+            NumberedGrid_LoadingRow(sender, e);
+        }
+
+        private void ProfileFieldsGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            var row = FindVisualParent<DataGridRow>(e.OriginalSource as DependencyObject);
+            if (row == null)
+            {
+                ProfileFieldsGrid.SelectedItem = null;
+                return;
+            }
+
+            row.Focus();
+            row.IsSelected = true;
+            ProfileFieldsGrid.SelectedItem = row.Item;
+        }
+
         private void ContentPartsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (IsUpdatingUi) return;
@@ -751,6 +754,70 @@ namespace MaterialLabelPrinter.App
             _profiles.Add(profile);
             SettingsProfileCombo.ItemsSource = _profiles;
             SelectProfile(profile);
+        }
+
+        private void AddProfileFieldMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentProfile == null) return;
+
+            var index = _currentProfile.Fields.Count + 1;
+            var key = NextFieldKey(index);
+            var field = new FieldDefinitionConfig
+            {
+                Key = key,
+                DisplayName = key,
+                HeaderAliases = key,
+                DataType = "Text",
+                FieldScope = "Detail",
+                SortOrder = _currentProfile.Fields.Count,
+                Example = ""
+            };
+
+            _currentProfile.Fields.Add(field);
+            ProfileFieldsGrid.SelectedItem = field;
+            ProfileFieldsGrid.ScrollIntoView(field);
+            RefreshRowNumbers(ProfileFieldsGrid);
+            FieldCombo.ItemsSource = GetBindableFields(_currentProfile);
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                ProfileFieldsGrid.CurrentCell = new DataGridCellInfo(field, ProfileFieldsGrid.Columns.FirstOrDefault(column => Equals(column.Header, "字段Key")) ?? ProfileFieldsGrid.Columns[1]);
+                ProfileFieldsGrid.BeginEdit();
+            }));
+        }
+
+        private string NextFieldKey(int startIndex)
+        {
+            if (_currentProfile == null) return "字段1";
+
+            var index = Math.Max(1, startIndex);
+            string key;
+            do
+            {
+                key = "字段" + index.ToString(CultureInfo.InvariantCulture);
+                index++;
+            }
+            while (_currentProfile.Fields.Any(field => string.Equals(field.Key, key, StringComparison.OrdinalIgnoreCase)));
+
+            return key;
+        }
+
+        private void DeleteProfileFieldMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentProfile == null) return;
+            var field = ProfileFieldsGrid.SelectedItem as FieldDefinitionConfig;
+            if (field == null) return;
+
+            _currentProfile.Fields.Remove(field);
+            var order = 0;
+            foreach (var item in _currentProfile.Fields)
+            {
+                item.SortOrder = order++;
+            }
+
+            ProfileFieldsGrid.Items.Refresh();
+            RefreshRowNumbers(ProfileFieldsGrid);
+            FieldCombo.ItemsSource = GetBindableFields(_currentProfile);
         }
 
         private void SaveProfileButton_Click(object sender, RoutedEventArgs e)
