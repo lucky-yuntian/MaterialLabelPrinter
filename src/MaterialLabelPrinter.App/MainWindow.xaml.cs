@@ -50,6 +50,7 @@ namespace MaterialLabelPrinter.App
         private bool _isDraggingElement;
         private bool _isResizingElement;
         private bool _syncingProfileSelection;
+        private bool _syncingTemplateSelection;
         private bool _syncingNavigation;
         private TemplateContentPart? _selectedContentPart;
         private readonly DynamicOrderRow _designPreviewRow = CreateDesignPreviewRow();
@@ -131,6 +132,7 @@ namespace MaterialLabelPrinter.App
             if (_currentProfile != null && _currentProfile.Id == selectedProfile.Id && ReferenceEquals(SettingsProfileCombo.SelectedItem, selectedProfile) && ReferenceEquals(PrintProfileCombo.SelectedItem, selectedProfile))
             {
                 FieldCombo.ItemsSource = GetBindableFields(selectedProfile);
+                UpdateDefaultBadges();
                 return;
             }
 
@@ -150,6 +152,7 @@ namespace MaterialLabelPrinter.App
             {
                 _syncingProfileSelection = false;
             }
+            UpdateDefaultBadges();
         }
 
         private static IReadOnlyList<FieldDefinition> GetBindableFields(FieldProfile profile)
@@ -165,14 +168,39 @@ namespace MaterialLabelPrinter.App
         private void SelectTemplate(LabelTemplate? template)
         {
             if (template == null) return;
-            _currentTemplate = template;
-            SettingsTemplateCombo.SelectedItem = template;
-            PrintTemplateCombo.SelectedItem = template;
-            TemplateNameBox.Text = template.Name;
-            TemplatePrintWidthBox.Text = template.PrintWidthMm.ToString("0.##", CultureInfo.InvariantCulture);
-            TemplatePrintHeightBox.Text = template.PrintHeightMm.ToString("0.##", CultureInfo.InvariantCulture);
-            ApplyTemplateCanvasSize(template);
+            var selectedTemplate = _templates.FirstOrDefault(x => x.Id == template.Id) ?? template;
+            _syncingTemplateSelection = true;
+            _currentTemplate = selectedTemplate;
+            try
+            {
+                SettingsTemplateCombo.SelectedItem = selectedTemplate;
+                PrintTemplateCombo.SelectedItem = selectedTemplate;
+                TemplateNameBox.Text = selectedTemplate.Name;
+                TemplatePrintWidthBox.Text = selectedTemplate.PrintWidthMm.ToString("0.##", CultureInfo.InvariantCulture);
+                TemplatePrintHeightBox.Text = selectedTemplate.PrintHeightMm.ToString("0.##", CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                _syncingTemplateSelection = false;
+            }
+
+            UpdateDefaultBadges();
+            ApplyTemplateCanvasSize(selectedTemplate);
             RenderTemplateEditor();
+            PreviewCurrentLabel();
+        }
+
+        private void UpdateDefaultBadges()
+        {
+            if (ProfileDefaultBadge != null)
+            {
+                ProfileDefaultBadge.Visibility = _currentProfile?.IsDefault == true ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            if (TemplateDefaultBadge != null)
+            {
+                TemplateDefaultBadge.Visibility = _currentTemplate?.IsDefault == true ? Visibility.Visible : Visibility.Collapsed;
+            }
         }
 
         private void RenderTemplateEditor()
@@ -331,6 +359,7 @@ namespace MaterialLabelPrinter.App
                 RefreshDefaultRowSelection();
                 SyncLabelGrid();
                 PreviewCurrentLabel();
+                ShowHomeTab();
             }
             catch (Exception ex)
             {
@@ -540,6 +569,13 @@ namespace MaterialLabelPrinter.App
         private void SettingsButton_Click(object sender, RoutedEventArgs e)
         {
             RootTabs.SelectedIndex = 1;
+        }
+
+        private void ShowHomeTab()
+        {
+            if (RootTabs == null) return;
+            RootTabs.SelectedIndex = 0;
+            SyncNavigationSelection();
         }
 
         private void NavigationButton_Checked(object sender, RoutedEventArgs e)
@@ -764,6 +800,7 @@ namespace MaterialLabelPrinter.App
 
         private void SettingsTemplateCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_syncingTemplateSelection) return;
             if (SettingsTemplateCombo.SelectedItem is LabelTemplate template)
             {
                 SelectTemplate(template);
@@ -772,15 +809,10 @@ namespace MaterialLabelPrinter.App
 
         private void PrintTemplateCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_syncingTemplateSelection) return;
             if (PrintTemplateCombo.SelectedItem is LabelTemplate template)
             {
-                _currentTemplate = template;
-                SettingsTemplateCombo.SelectedItem = template;
-                TemplateNameBox.Text = template.Name;
-                TemplatePrintWidthBox.Text = template.PrintWidthMm.ToString("0.##", CultureInfo.InvariantCulture);
-                TemplatePrintHeightBox.Text = template.PrintHeightMm.ToString("0.##", CultureInfo.InvariantCulture);
-                RenderTemplateEditor();
-                PreviewCurrentLabel();
+                SelectTemplate(template);
             }
         }
 

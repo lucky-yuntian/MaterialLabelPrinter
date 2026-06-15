@@ -242,6 +242,46 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
+        <Style x:Key="DefaultBadgeStyle" TargetType="{x:Type Border}">
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="Background" Value="#DCFCE7" />
+            <Setter Property="BorderBrush" Value="#86EFAC" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Visibility" Value="Collapsed" />
+        </Style>
+
+        <Style x:Key="DefaultBadgeTextStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="Text" Value="默认" />
+            <Setter Property="Foreground" Value="#166534" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="SettingsSplitterStyle" TargetType="{x:Type GridSplitter}">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="ResizeBehavior" Value="PreviousAndNext" />
+            <Setter Property="ResizeDirection" Value="Columns" />
+            <Setter Property="ShowsPreview" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type GridSplitter}">
+                        <Grid Background="{TemplateBinding Background}">
+                            <Border Width="1"
+                                    HorizontalAlignment="Center"
+                                    Background="{StaticResource BorderBrushStrong}" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="ToolbarIconStyle" TargetType="{x:Type TextBlock}">
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="14" />
@@ -257,6 +297,40 @@
             <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TextBox}">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                SnapsToDevicePixels="True">
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          HorizontalAlignment="Stretch"
+                                          SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource ControlHoverBrush}" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource BorderBrushStrong}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#FFFFFF" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#9DBCF8" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#9AA5B5" />
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource ControlDisabledBrush}" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#E5EAF2" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="ComboBoxToggleButtonStyle" TargetType="{x:Type ToggleButton}">
@@ -485,31 +559,42 @@
         </Style>
 
         <Style TargetType="{x:Type ScrollBar}">
-            <Setter Property="Width" Value="10" />
-            <Setter Property="Height" Value="10" />
+            <Setter Property="MinWidth" Value="12" />
+            <Setter Property="MinHeight" Value="12" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type ScrollBar}">
                         <Grid x:Name="Root"
-                              Width="10"
+                              MinWidth="{TemplateBinding MinWidth}"
+                              MinHeight="{TemplateBinding MinHeight}"
                               Background="Transparent">
                             <Border x:Name="TrackBackground"
-                                    Margin="2"
-                                    Background="#EEF3F8"
-                                    CornerRadius="4" />
+                                     Margin="2"
+                                     Background="#EEF3F8"
+                                     CornerRadius="4" />
                             <Track x:Name="PART_Track"
+                                   Orientation="{TemplateBinding Orientation}"
                                    IsDirectionReversed="True"
+                                   Minimum="{TemplateBinding Minimum}"
+                                   Maximum="{TemplateBinding Maximum}"
+                                   Value="{TemplateBinding Value}"
+                                   ViewportSize="{TemplateBinding ViewportSize}"
                                    Margin="2">
                                 <Track.DecreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static ScrollBar.PageUpCommand}"
+                                    <RepeatButton x:Name="DecreaseButton"
+                                                  Command="{x:Static ScrollBar.PageUpCommand}"
                                                   Style="{StaticResource ScrollBarTrackButtonStyle}" />
                                 </Track.DecreaseRepeatButton>
                                 <Track.Thumb>
-                                    <Thumb Style="{StaticResource ScrollBarThumbStyle}" />
+                                    <Thumb x:Name="ScrollThumb"
+                                           MinWidth="8"
+                                           MinHeight="24"
+                                           Style="{StaticResource ScrollBarThumbStyle}" />
                                 </Track.Thumb>
                                 <Track.IncreaseRepeatButton>
-                                    <RepeatButton Command="{x:Static ScrollBar.PageDownCommand}"
+                                    <RepeatButton x:Name="IncreaseButton"
+                                                  Command="{x:Static ScrollBar.PageDownCommand}"
                                                   Style="{StaticResource ScrollBarTrackButtonStyle}" />
                                 </Track.IncreaseRepeatButton>
                             </Track>
@@ -517,8 +602,18 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="Orientation" Value="Horizontal">
                                 <Setter TargetName="Root" Property="Width" Value="Auto" />
-                                <Setter TargetName="Root" Property="Height" Value="10" />
+                                <Setter TargetName="Root" Property="Height" Value="12" />
                                 <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False" />
+                                <Setter TargetName="DecreaseButton" Property="Command" Value="{x:Static ScrollBar.PageLeftCommand}" />
+                                <Setter TargetName="IncreaseButton" Property="Command" Value="{x:Static ScrollBar.PageRightCommand}" />
+                                <Setter TargetName="ScrollThumb" Property="MinWidth" Value="24" />
+                                <Setter TargetName="ScrollThumb" Property="MinHeight" Value="8" />
+                            </Trigger>
+                            <Trigger Property="Orientation" Value="Vertical">
+                                <Setter TargetName="Root" Property="Width" Value="12" />
+                                <Setter TargetName="Root" Property="Height" Value="Auto" />
+                                <Setter TargetName="ScrollThumb" Property="MinWidth" Value="8" />
+                                <Setter TargetName="ScrollThumb" Property="MinHeight" Value="24" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="TrackBackground" Property="Background" Value="#E4ECF5" />
@@ -545,6 +640,8 @@
             <Setter Property="SelectionUnit" Value="FullRow" />
             <Setter Property="AlternationCount" Value="2" />
             <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
         </Style>
 
         <Style TargetType="{x:Type DataGridColumnHeader}">
@@ -869,49 +966,53 @@
                                             </StackPanel>
                                         </Button>
                                     </Grid>
-                                    <Border Grid.Row="1"
-                                            Margin="0,12,0,0"
-                                            Background="{StaticResource PanelSurfaceBrush}"
-                                            CornerRadius="8"
-                                            Padding="14">
-                                        <Border Background="#FFFFFF"
-                                                CornerRadius="8"
-                                                Padding="12">
-                                            <Border.Effect>
-                                                <DropShadowEffect Color="#1E293B"
-                                                                  BlurRadius="8"
-                                                                  ShadowDepth="2"
-                                                                  Opacity="0.12" />
-                                            </Border.Effect>
-                                            <Viewbox Stretch="Uniform"
-                                                     HorizontalAlignment="Center"
-                                                     VerticalAlignment="Center">
+                                     <Border Grid.Row="1"
+                                             Margin="0,12,0,0"
+                                             Background="{StaticResource PanelSurfaceBrush}"
+                                             CornerRadius="8"
+                                             Padding="16"
+                                             ClipToBounds="True">
+                                        <Viewbox Stretch="Uniform"
+                                                 HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center">
+                                            <Grid>
+                                                <Border Background="#FFFFFF"
+                                                        BorderBrush="#CBD5E1"
+                                                        BorderThickness="1"
+                                                        SnapsToDevicePixels="True">
+                                                    <Border.Effect>
+                                                        <DropShadowEffect Color="#1E293B"
+                                                                          BlurRadius="7"
+                                                                          ShadowDepth="1"
+                                                                          Opacity="0.10" />
+                                                    </Border.Effect>
+                                                </Border>
                                                 <Canvas x:Name="PrintPreviewCanvas"
                                                         Width="420"
                                                         Height="300"
-                                                        Background="White"
+                                                        Background="Transparent"
                                                         HorizontalAlignment="Center"
                                                         VerticalAlignment="Top"
                                                         ClipToBounds="True"
                                                         Focusable="False"
                                                         IsHitTestVisible="False" />
-                                            </Viewbox>
-                                        </Border>
-                                    </Border>
-                                </Grid>
-                            </Border>
-                        </Grid>
-                    </Grid>
+                                            </Grid>
+                                        </Viewbox>
+                                     </Border>
+                                 </Grid>
+                             </Border>
+                         </Grid>
+                     </Grid>
                 </TabItem>
 
                 <TabItem Header="设置">
                     <Grid MinWidth="1040">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="360" MinWidth="320" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" MinWidth="430" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="330" MinWidth="300" />
+                            <ColumnDefinition Width="0.95*" MinWidth="320" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="1.25*" MinWidth="430" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="330" MinWidth="330" MaxWidth="330" />
                         </Grid.ColumnDefinitions>
 
                         <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}">
@@ -935,16 +1036,28 @@
                                               Unchecked="HideEmptyFieldsCheckBox_Changed" />
                                 </Grid>
                                 <StackPanel Grid.Row="1" Margin="0,12,0,12">
-                                    <ComboBox x:Name="SettingsProfileCombo"
-                                              DisplayMemberPath="Name"
-                                              SelectedValuePath="Id"
-                                              SelectionChanged="SettingsProfileCombo_SelectionChanged" />
-                                    <WrapPanel Margin="0,10,0,0">
-                                        <Button Content="新建方案" Click="NewProfileButton_Click" />
-                                        <Button Content="保存方案" Margin="8,0,0,0" Click="SaveProfileButton_Click" />
-                                        <Button Content="删除方案" Margin="8,0,0,0" Click="DeleteProfileButton_Click" />
-                                        <Button Content="设默认" Margin="8,8,0,0" Click="SetDefaultProfileButton_Click" />
-                                    </WrapPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="SettingsProfileCombo"
+                                                  DisplayMemberPath="Name"
+                                                  SelectedValuePath="Id"
+                                                  SelectionChanged="SettingsProfileCombo_SelectionChanged" />
+                                        <Border x:Name="ProfileDefaultBadge"
+                                                Grid.Column="2"
+                                                Style="{StaticResource DefaultBadgeStyle}">
+                                            <TextBlock Style="{StaticResource DefaultBadgeTextStyle}" />
+                                        </Border>
+                                    </Grid>
+                                    <UniformGrid Columns="2" Margin="0,10,0,0">
+                                        <Button Content="新建方案" Margin="0,0,4,0" Click="NewProfileButton_Click" />
+                                        <Button Content="保存方案" Margin="4,0,0,0" Click="SaveProfileButton_Click" />
+                                        <Button Content="删除方案" Margin="0,8,4,0" Click="DeleteProfileButton_Click" />
+                                        <Button Content="设默认" Margin="4,8,0,0" Click="SetDefaultProfileButton_Click" />
+                                    </UniformGrid>
                                 </StackPanel>
                                 <DataGrid x:Name="ProfileFieldsGrid"
                                           Grid.Row="2"
@@ -973,6 +1086,9 @@
                                            Text="表头别名可用逗号、分号或竖线分隔。导入时会自动扫描前 30 行。" />
                             </Grid>
                         </Border>
+
+                        <GridSplitter Grid.Column="1"
+                                      Style="{StaticResource SettingsSplitterStyle}" />
 
                         <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
                             <Grid>
@@ -1013,7 +1129,19 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="名称" Style="{StaticResource FieldLabelStyle}" />
-                                        <TextBox x:Name="TemplateNameBox" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="TemplateNameBox" />
+                                            <Border x:Name="TemplateDefaultBadge"
+                                                    Grid.Column="2"
+                                                    Style="{StaticResource DefaultBadgeStyle}">
+                                                <TextBlock Style="{StaticResource DefaultBadgeTextStyle}" />
+                                            </Border>
+                                        </Grid>
                                     </StackPanel>
                                     <Grid Grid.Column="4">
                                         <Grid.ColumnDefinitions>
@@ -1127,12 +1255,12 @@
                                             <DataGridTextColumn Header="内容/字段" Binding="{Binding Value}" Width="*" />
                                         </DataGrid.Columns>
                                     </DataGrid>
-                                    <WrapPanel Margin="0,8,0,0">
-                                        <Button Content="插入文本" Click="AddFixedPartButton_Click" />
-                                        <Button Content="插入字段" Margin="8,0,0,0" Click="AddFieldPartButton_Click" />
-                                        <Button Content="上移" Margin="8,8,0,0" Click="MovePartUpButton_Click" />
-                                        <Button Content="下移" Margin="8,8,0,0" Click="MovePartDownButton_Click" />
-                                    </WrapPanel>
+                                    <UniformGrid Columns="2" Margin="0,8,0,0">
+                                        <Button Content="插入文本" Margin="0,0,4,0" Click="AddFixedPartButton_Click" />
+                                        <Button Content="插入字段" Margin="4,0,0,0" Click="AddFieldPartButton_Click" />
+                                        <Button Content="上移" Margin="0,8,4,0" Click="MovePartUpButton_Click" />
+                                        <Button Content="下移" Margin="4,8,0,0" Click="MovePartDownButton_Click" />
+                                    </UniformGrid>
 
                                     <CheckBox x:Name="GlobalFontStyleCheckBox"
                                               Content="字体全局设置"
