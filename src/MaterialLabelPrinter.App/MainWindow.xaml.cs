@@ -8,6 +8,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -30,6 +31,8 @@ namespace MaterialLabelPrinter.App
         private readonly ObservableCollection<DynamicPrintLabel> _labels = new ObservableCollection<DynamicPrintLabel>();
         private readonly ObservableCollection<FrameworkElement> _canvasElements = new ObservableCollection<FrameworkElement>();
         private readonly ObservableCollection<TemplateContentPart> _currentContentParts = new ObservableCollection<TemplateContentPart>();
+        private readonly ObservableCollection<FieldDefinitionConfig> _visibleProfileFields = new ObservableCollection<FieldDefinitionConfig>();
+        private readonly HashSet<string> _forceVisibleFieldKeys = new HashSet<string>(StringComparer.Ordinal);
 
         private ObservableCollection<FieldProfile> _profiles = new ObservableCollection<FieldProfile>();
         private ObservableCollection<LabelTemplate> _templates = new ObservableCollection<LabelTemplate>();
@@ -52,6 +55,12 @@ namespace MaterialLabelPrinter.App
         private bool _syncingProfileSelection;
         private bool _syncingTemplateSelection;
         private bool _syncingNavigation;
+        private bool _profileCardCollapsed;
+        private bool _templateCardCollapsed;
+        private bool _elementCardCollapsed;
+        private FieldDefinitionConfig? _profileFieldContextTarget;
+        private string _editingProfileFieldKey = "";
+        private string _editingProfileFieldDisplayName = "";
         private TemplateContentPart? _selectedContentPart;
         private readonly DynamicOrderRow _designPreviewRow = CreateDesignPreviewRow();
 
@@ -77,8 +86,21 @@ namespace MaterialLabelPrinter.App
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             FontFamilyCombo.ItemsSource = Fonts.SystemFontFamilies.Select(x => x.Source).OrderBy(x => x).ToList();
             FontFamilyCombo.SelectedItem = "Microsoft YaHei UI";
-            HideEmptyFieldsCheckBox.IsChecked = _settingsService.HideEmptyFields;
+            BeginUiUpdate();
+            try
+            {
+                RowsHideEmptyFieldsCheckBox.IsChecked = _settingsService.HideEmptyFieldsInRows;
+                ProfileHideEmptyFieldsCheckBox.IsChecked = _settingsService.HideEmptyFieldsInProfile;
+                HideEmptyFieldsCheckBox.IsChecked = _settingsService.HideEmptyFieldsInProfile;
+            }
+            finally
+            {
+                EndUiUpdate();
+            }
             LoadInitialData();
+            ShowHomeTab();
+            ApplySettingsCardLayout();
+            ApplyGridTextTrimmingStyles();
             SyncNavigationSelection();
         }
 
@@ -137,13 +159,14 @@ namespace MaterialLabelPrinter.App
 
             _syncingProfileSelection = true;
             _currentProfile = selectedProfile;
+            _forceVisibleFieldKeys.Clear();
             try
             {
                 SettingsProfileCombo.SelectedItem = selectedProfile;
                 PrintProfileCombo.SelectedItem = selectedProfile;
                 SettingsProfileCombo.SelectedValue = selectedProfile.Id;
                 PrintProfileCombo.SelectedValue = selectedProfile.Id;
-                ProfileFieldsGrid.ItemsSource = selectedProfile.Fields;
+                RefreshProfileFieldsView();
                 FieldCombo.ItemsSource = GetBindableFields(selectedProfile);
                 FieldCombo.SelectedValue = selectedProfile.Fields.FirstOrDefault()?.Key;
             }
@@ -151,6 +174,8 @@ namespace MaterialLabelPrinter.App
             {
                 _syncingProfileSelection = false;
             }
+
+            EnsureRowsGridForCurrentProfile();
         }
 
         private static IReadOnlyList<FieldDefinition> GetBindableFields(FieldProfile profile)
@@ -336,8 +361,8 @@ namespace MaterialLabelPrinter.App
             {
                 _currentDocument = _excelParser.Parse(fileName, _currentProfile);
                 RowsGrid.ItemsSource = _currentDocument.Rows;
-                RowsGrid.Columns.Clear();
-                BuildDynamicColumns();
+                RebuildRowsGridColumns();
+                RefreshProfileFieldsView();
                 ParseInfoText.Text = _currentDocument.ParseMessage;
                 StatusText.Text = Path.GetFileName(fileName) + " 已导入。";
                 RefreshDefaultRowSelection();
@@ -413,61 +438,148 @@ namespace MaterialLabelPrinter.App
         {
             if (_currentProfile == null) return;
 
-            RowsGrid.Columns.Add(new DataGridTextColumn
-            {
-                Header = "序号",
-                Binding = new System.Windows.Data.Binding
+            RowsGrid.Columns.Add(CreateTextColumn(
+                "序号",
+                new System.Windows.Data.Binding
                 {
                     RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(DataGridRow), 1),
                     Path = new PropertyPath("Header")
                 },
-                IsReadOnly = true,
-                Width = DataGridLength.Auto,
-                MinWidth = 44,
-                CanUserResize = true
-            });
+                isReadOnly: true,
+                minWidth: 44));
 
-            foreach (var field in _currentProfile.Fields)
+            foreach (var field in _currentProfile.Fields.OrderBy(x => x.SortOrder))
             {
-                if (_settingsService.HideEmptyFields && IsFieldEmpty(field.Key))
+                if (ShouldHideField(field))
                 {
                     continue;
                 }
 
-                RowsGrid.Columns.Add(new DataGridTextColumn
-                {
-                    Header = field.DisplayName,
-                    Binding = new System.Windows.Data.Binding($"Values[{field.Key}]")
+                RowsGrid.Columns.Add(CreateTextColumn(
+                    string.IsNullOrWhiteSpace(field.DisplayName) ? field.Key : field.DisplayName,
+                    new System.Windows.Data.Binding($"Values[{field.Key}]")
                     {
                         Mode = System.Windows.Data.BindingMode.TwoWay,
                         UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged
                     },
-                    Width = DataGridLength.Auto,
-                    MinWidth = 72,
-                    MaxWidth = 360,
-                    CanUserResize = true
-                });
+                    isReadOnly: false,
+                    minWidth: 72,
+                    maxWidth: 360));
             }
 
-            RowsGrid.Columns.Add(new DataGridTextColumn
-            {
-                Header = "包装量",
-                Binding = new System.Windows.Data.Binding("包装量")
+            RowsGrid.Columns.Add(CreateTextColumn(
+                "包装量",
+                new System.Windows.Data.Binding("包装量")
                 {
                     Mode = System.Windows.Data.BindingMode.TwoWay,
                     UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged
                 },
+                isReadOnly: false,
+                minWidth: 80));
+            RowsGrid.Columns.Add(CreateTextColumn("打印张数", new System.Windows.Data.Binding("打印张数"), isReadOnly: true, minWidth: 80));
+            RowsGrid.Columns.Add(CreateTextColumn("拆分数量", new System.Windows.Data.Binding("拆分数量"), isReadOnly: true, minWidth: 120));
+        }
+
+        private DataGridTextColumn CreateTextColumn(string header, System.Windows.Data.BindingBase binding, bool isReadOnly, double minWidth, double? maxWidth = null)
+        {
+            var column = new DataGridTextColumn
+            {
+                Header = header,
+                Binding = binding,
+                IsReadOnly = isReadOnly,
                 Width = DataGridLength.Auto,
-                MinWidth = 80,
-                CanUserResize = true
-            });
-            RowsGrid.Columns.Add(new DataGridTextColumn { Header = "打印张数", Binding = new System.Windows.Data.Binding("打印张数"), IsReadOnly = true, Width = DataGridLength.Auto, MinWidth = 80, CanUserResize = true });
-            RowsGrid.Columns.Add(new DataGridTextColumn { Header = "拆分数量", Binding = new System.Windows.Data.Binding("拆分数量"), IsReadOnly = true, Width = DataGridLength.Auto, MinWidth = 120, CanUserResize = true });
+                MinWidth = minWidth,
+                CanUserResize = true,
+                ElementStyle = (Style)FindResource("GridCellTextBlockStyle"),
+                EditingElementStyle = (Style)FindResource("GridEditingTextBoxStyle")
+            };
+            if (maxWidth.HasValue)
+            {
+                column.MaxWidth = maxWidth.Value;
+            }
+
+            return column;
+        }
+
+        private void ApplyGridTextTrimmingStyles()
+        {
+            ApplyGridTextTrimmingStyle(RowsGrid);
+            ApplyGridTextTrimmingStyle(LabelsGrid);
+            ApplyGridTextTrimmingStyle(ProfileFieldsGrid);
+            ApplyGridTextTrimmingStyle(ContentPartsGrid);
+        }
+
+        private void ApplyGridTextTrimmingStyle(DataGrid grid)
+        {
+            if (FindResource("GridCellTextBlockStyle") is not Style style) return;
+            var editingStyle = FindResource("GridEditingTextBoxStyle") as Style;
+            foreach (var column in grid.Columns.OfType<DataGridTextColumn>())
+            {
+                column.ElementStyle = style;
+                if (editingStyle != null)
+                {
+                    column.EditingElementStyle = editingStyle;
+                }
+            }
         }
 
         private bool IsFieldEmpty(string key)
         {
+            if (_currentDocument.Rows.Count == 0) return false;
             return _currentDocument.Rows.All(row => string.IsNullOrWhiteSpace(row[key]));
+        }
+
+        private bool ShouldHideField(FieldDefinitionConfig field)
+        {
+            return _settingsService.HideEmptyFieldsInRows && !_forceVisibleFieldKeys.Contains(field.Key) && IsFieldEmpty(field.Key);
+        }
+
+        private bool ShouldHideProfileField(FieldDefinitionConfig field)
+        {
+            return _settingsService.HideEmptyFieldsInProfile && !_forceVisibleFieldKeys.Contains(field.Key) && IsFieldEmpty(field.Key);
+        }
+
+        private void EnsureRowsGridForCurrentProfile()
+        {
+            RowsGrid.ItemsSource = _currentDocument.Rows;
+            RebuildRowsGridColumns();
+        }
+
+        private void RebuildRowsGridColumns()
+        {
+            RowsGrid.Columns.Clear();
+            BuildDynamicColumns();
+            ApplyGridTextTrimmingStyle(RowsGrid);
+        }
+
+        private void RefreshProfileFieldsView()
+        {
+            _visibleProfileFields.Clear();
+            if (_currentProfile != null)
+            {
+                foreach (var field in _currentProfile.Fields.OrderBy(x => x.SortOrder).Where(field => !ShouldHideProfileField(field)))
+                {
+                    _visibleProfileFields.Add(field);
+                }
+            }
+
+            ProfileFieldsGrid.ItemsSource = _visibleProfileFields;
+            ProfileFieldsGrid.Items.Refresh();
+            RefreshRowNumbers(ProfileFieldsGrid);
+        }
+
+        private DynamicOrderRow CreateEmptyRowForCurrentProfile()
+        {
+            var row = new DynamicOrderRow();
+            if (_currentProfile != null)
+            {
+                foreach (var field in _currentProfile.Fields)
+                {
+                    row[field.Key] = "";
+                }
+            }
+
+            return row;
         }
 
         private void CalculateButton_Click(object sender, RoutedEventArgs e)
@@ -604,6 +716,105 @@ namespace MaterialLabelPrinter.App
             }));
         }
 
+        private void RowsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            _selectedRow = RowsGrid.SelectedItem as DynamicOrderRow;
+            PreviewCurrentLabel();
+        }
+
+        private void RowsGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            var source = e.OriginalSource as DependencyObject;
+            var header = FindVisualParent<DataGridColumnHeader>(source);
+            if (header != null)
+            {
+                e.Handled = false;
+                return;
+            }
+
+            var row = FindVisualParent<DataGridRow>(source);
+            if (row == null)
+            {
+                RowsGrid.SelectedItem = null;
+                return;
+            }
+
+            row.Focus();
+            row.IsSelected = true;
+            RowsGrid.SelectedItem = row.Item;
+            _selectedRow = row.Item as DynamicOrderRow;
+        }
+
+        private void RowsGrid_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+        {
+            var source = e.OriginalSource as DependencyObject;
+            RowsGrid.ContextMenu = FindVisualParent<DataGridColumnHeader>(source) != null
+                ? CreateRowsHeaderContextMenu()
+                : CreateRowsBodyContextMenu();
+        }
+
+        private ContextMenu CreateRowsHeaderContextMenu()
+        {
+            var menu = new ContextMenu();
+            var addField = new MenuItem { Header = "新增字段" };
+            addField.Click += AddRowsFieldMenuItem_Click;
+            menu.Items.Add(addField);
+            return menu;
+        }
+
+        private ContextMenu CreateRowsBodyContextMenu()
+        {
+            var menu = new ContextMenu();
+            var addRow = new MenuItem { Header = "新增行" };
+            addRow.Click += AddRowsRowMenuItem_Click;
+            menu.Items.Add(addRow);
+
+            var deleteRow = new MenuItem { Header = "删除行" };
+            deleteRow.Click += DeleteRowsRowMenuItem_Click;
+            menu.Items.Add(deleteRow);
+            return menu;
+        }
+
+        private void AddRowsFieldMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            AddFieldToCurrentProfile(focusProfileGrid: false);
+        }
+
+        private void AddRowsRowMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            var row = CreateEmptyRowForCurrentProfile();
+            _currentDocument.Rows.Add(row);
+            RowsGrid.ItemsSource = _currentDocument.Rows;
+            RowsGrid.SelectedItem = row;
+            RowsGrid.ScrollIntoView(row);
+            RefreshRowNumbers(RowsGrid);
+            PreviewCurrentLabel();
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var firstEditableColumn = RowsGrid.Columns.FirstOrDefault(column => !column.IsReadOnly);
+                if (firstEditableColumn == null) return;
+                RowsGrid.CurrentCell = new DataGridCellInfo(row, firstEditableColumn);
+                RowsGrid.BeginEdit();
+            }));
+        }
+
+        private void DeleteRowsRowMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (RowsGrid.SelectedItem is not DynamicOrderRow row) return;
+            _currentDocument.Rows.Remove(row);
+            if (ReferenceEquals(_selectedRow, row))
+            {
+                _selectedRow = _currentDocument.Rows.FirstOrDefault();
+            }
+
+            RefreshRowNumbers(RowsGrid);
+            RebuildLabels();
+            SyncLabelGrid();
+            RefreshProfileFieldsView();
+            PreviewCurrentLabel();
+        }
+
         private void ContentPartsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
         {
             Dispatcher.BeginInvoke(new Action(() =>
@@ -642,12 +853,54 @@ namespace MaterialLabelPrinter.App
             if (row == null)
             {
                 ProfileFieldsGrid.SelectedItem = null;
+                _profileFieldContextTarget = null;
                 return;
             }
 
             row.Focus();
             row.IsSelected = true;
             ProfileFieldsGrid.SelectedItem = row.Item;
+            _profileFieldContextTarget = row.Item as FieldDefinitionConfig;
+        }
+
+        private void ProfileFieldsGrid_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+        {
+            var source = e.OriginalSource as DependencyObject;
+            var row = FindVisualParent<DataGridRow>(source);
+            var menu = new ContextMenu();
+
+            var addField = new MenuItem { Header = "新增字段" };
+            addField.Click += AddProfileFieldMenuItem_Click;
+            menu.Items.Add(addField);
+
+            if (row != null)
+            {
+                var deleteField = new MenuItem { Header = "删除字段" };
+                deleteField.Click += DeleteProfileFieldMenuItem_Click;
+                menu.Items.Add(deleteField);
+            }
+
+            ProfileFieldsGrid.ContextMenu = menu;
+        }
+
+        private void ProfileFieldsGrid_BeginningEdit(object sender, DataGridBeginningEditEventArgs e)
+        {
+            if (e.Row.Item is not FieldDefinitionConfig field) return;
+            _editingProfileFieldKey = field.Key;
+            _editingProfileFieldDisplayName = field.DisplayName;
+        }
+
+        private void ProfileFieldsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (e.Row.Item is FieldDefinitionConfig field)
+                {
+                    SyncEditedProfileField(field, _editingProfileFieldKey, _editingProfileFieldDisplayName);
+                }
+
+                RefreshFieldBindingsAfterProfileChange();
+            }));
         }
 
         private void ContentPartsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -750,15 +1003,20 @@ namespace MaterialLabelPrinter.App
                 Name = "新字段方案",
                 IsDefault = false
             };
-            profile.Fields.Add(new FieldDefinitionConfig { Key = "瀛楁1", DisplayName = "瀛楁1", HeaderAliases = "瀛楁1", Example = "" });
             _profiles.Add(profile);
             SettingsProfileCombo.ItemsSource = _profiles;
             SelectProfile(profile);
+            AddFieldToCurrentProfile(focusProfileGrid: true);
         }
 
         private void AddProfileFieldMenuItem_Click(object sender, RoutedEventArgs e)
         {
-            if (_currentProfile == null) return;
+            AddFieldToCurrentProfile(focusProfileGrid: true);
+        }
+
+        private FieldDefinitionConfig? AddFieldToCurrentProfile(bool focusProfileGrid)
+        {
+            if (_currentProfile == null) return null;
 
             var index = _currentProfile.Fields.Count + 1;
             var key = NextFieldKey(index);
@@ -774,16 +1032,26 @@ namespace MaterialLabelPrinter.App
             };
 
             _currentProfile.Fields.Add(field);
-            ProfileFieldsGrid.SelectedItem = field;
-            ProfileFieldsGrid.ScrollIntoView(field);
-            RefreshRowNumbers(ProfileFieldsGrid);
-            FieldCombo.ItemsSource = GetBindableFields(_currentProfile);
+            _forceVisibleFieldKeys.Add(field.Key);
+            InitializeExistingRowsForField(field.Key);
+            RefreshProfileFieldSortOrders();
+            RefreshFieldBindingsAfterProfileChange();
 
-            Dispatcher.BeginInvoke(new Action(() =>
+            if (focusProfileGrid)
             {
-                ProfileFieldsGrid.CurrentCell = new DataGridCellInfo(field, ProfileFieldsGrid.Columns.FirstOrDefault(column => Equals(column.Header, "字段Key")) ?? ProfileFieldsGrid.Columns[1]);
-                ProfileFieldsGrid.BeginEdit();
-            }));
+                ProfileFieldsGrid.SelectedItem = field;
+                ProfileFieldsGrid.ScrollIntoView(field);
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    var keyColumn = ProfileFieldsGrid.Columns.FirstOrDefault(column => Equals(column.Header, "字段Key")) ?? ProfileFieldsGrid.Columns.FirstOrDefault();
+                    if (keyColumn == null) return;
+                    ProfileFieldsGrid.CurrentCell = new DataGridCellInfo(field, keyColumn);
+                    ProfileFieldsGrid.BeginEdit();
+                }));
+            }
+
+            StatusText.Text = $"{key} 已添加到当前字段方案。";
+            return field;
         }
 
         private string NextFieldKey(int startIndex)
@@ -805,25 +1073,129 @@ namespace MaterialLabelPrinter.App
         private void DeleteProfileFieldMenuItem_Click(object sender, RoutedEventArgs e)
         {
             if (_currentProfile == null) return;
-            var field = ProfileFieldsGrid.SelectedItem as FieldDefinitionConfig;
+            var field = _profileFieldContextTarget ?? ProfileFieldsGrid.SelectedItem as FieldDefinitionConfig;
             if (field == null) return;
 
             _currentProfile.Fields.Remove(field);
+            RefreshProfileFieldSortOrders();
+
+            foreach (var row in _currentDocument.Rows)
+            {
+                row.Values.Remove(field.Key);
+            }
+
+            RefreshFieldBindingsAfterProfileChange();
+            _profileFieldContextTarget = null;
+        }
+
+        private void RefreshProfileFieldSortOrders()
+        {
+            if (_currentProfile == null) return;
             var order = 0;
             foreach (var item in _currentProfile.Fields)
             {
                 item.SortOrder = order++;
             }
+        }
 
-            ProfileFieldsGrid.Items.Refresh();
-            RefreshRowNumbers(ProfileFieldsGrid);
+        private void InitializeExistingRowsForField(string key)
+        {
+            foreach (var row in _currentDocument.Rows)
+            {
+                if (!row.Values.ContainsKey(key))
+                {
+                    row[key] = "";
+                }
+            }
+        }
+
+        private void SyncEditedProfileField(FieldDefinitionConfig field, string oldKey, string oldDisplayName)
+        {
+            field.Key = string.IsNullOrWhiteSpace(field.Key) ? oldKey : field.Key.Trim();
+            field.Key = EnsureUniqueFieldKey(field, field.Key);
+            field.DisplayName = string.IsNullOrWhiteSpace(field.DisplayName) ? field.Key : field.DisplayName.Trim();
+
+            if (string.IsNullOrWhiteSpace(field.HeaderAliases) || string.Equals(field.HeaderAliases, oldKey, StringComparison.Ordinal) || string.Equals(field.HeaderAliases, oldDisplayName, StringComparison.Ordinal))
+            {
+                field.HeaderAliases = field.DisplayName;
+            }
+
+            if (!string.Equals(oldKey, field.Key, StringComparison.Ordinal))
+            {
+                if (_forceVisibleFieldKeys.Remove(oldKey))
+                {
+                    _forceVisibleFieldKeys.Add(field.Key);
+                }
+
+                foreach (var row in _currentDocument.Rows)
+                {
+                    if (row.Values.TryGetValue(oldKey, out var value) && !row.Values.ContainsKey(field.Key))
+                    {
+                        row[field.Key] = value;
+                    }
+                    row.Values.Remove(oldKey);
+                }
+
+                UpdateTemplateFieldReferences(oldKey, field.Key);
+            }
+        }
+
+        private string EnsureUniqueFieldKey(FieldDefinitionConfig currentField, string desiredKey)
+        {
+            if (_currentProfile == null) return desiredKey;
+            var baseKey = string.IsNullOrWhiteSpace(desiredKey) ? "字段" : desiredKey.Trim();
+            var key = baseKey;
+            var index = 2;
+            while (_currentProfile.Fields.Any(field => !ReferenceEquals(field, currentField) && string.Equals(field.Key, key, StringComparison.OrdinalIgnoreCase)))
+            {
+                key = baseKey + index.ToString(CultureInfo.InvariantCulture);
+                index++;
+            }
+
+            return key;
+        }
+
+        private void UpdateTemplateFieldReferences(string oldKey, string newKey)
+        {
+            if (_currentTemplate == null || string.IsNullOrWhiteSpace(oldKey) || string.IsNullOrWhiteSpace(newKey)) return;
+            foreach (var element in _currentTemplate.Elements)
+            {
+                if (string.Equals(element.BoundField, oldKey, StringComparison.Ordinal))
+                {
+                    element.BoundField = newKey;
+                }
+
+                var parts = GetPartsForElement(element);
+                var changed = false;
+                foreach (var part in parts.Where(part => part.PartType == TemplateContentPartType.Field && string.Equals(part.Value, oldKey, StringComparison.Ordinal)))
+                {
+                    part.Value = newKey;
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    element.ContentPartsJson = TemplateContentRenderer.SerializeParts(parts);
+                    element.BoundField = parts.FirstOrDefault(part => part.PartType == TemplateContentPartType.Field)?.Value ?? element.BoundField;
+                }
+            }
+        }
+
+        private void RefreshFieldBindingsAfterProfileChange()
+        {
+            if (_currentProfile == null) return;
+            RefreshProfileFieldsView();
             FieldCombo.ItemsSource = GetBindableFields(_currentProfile);
+            RebuildRowsGridColumns();
+            RenderTemplateEditor();
+            PreviewCurrentLabel();
         }
 
         private void SaveProfileButton_Click(object sender, RoutedEventArgs e)
         {
             if (_currentProfile == null) return;
             _fieldProfileService.SaveProfile(_currentProfile);
+            _forceVisibleFieldKeys.Clear();
             _profiles = _fieldProfileService.LoadProfiles();
             SettingsProfileCombo.ItemsSource = _profiles;
             PrintProfileCombo.ItemsSource = _profiles;
@@ -836,6 +1208,7 @@ namespace MaterialLabelPrinter.App
             if (_currentProfile == null) return;
             _currentProfile.IsDefault = true;
             _fieldProfileService.SaveProfile(_currentProfile);
+            _forceVisibleFieldKeys.Clear();
             _profiles = _fieldProfileService.LoadProfiles();
             SettingsProfileCombo.ItemsSource = _profiles;
             PrintProfileCombo.ItemsSource = _profiles;
@@ -846,18 +1219,47 @@ namespace MaterialLabelPrinter.App
         private void HideEmptyFieldsCheckBox_Changed(object sender, RoutedEventArgs e)
         {
             if (IsUpdatingUi) return;
-            _settingsService.HideEmptyFields = HideEmptyFieldsCheckBox.IsChecked == true;
-            if (_currentDocument.Rows.Count > 0)
+            _settingsService.HideEmptyFieldsInProfile = HideEmptyFieldsCheckBox.IsChecked == true;
+            BeginUiUpdate();
+            try
             {
-                RowsGrid.Columns.Clear();
-                BuildDynamicColumns();
+                ProfileHideEmptyFieldsCheckBox.IsChecked = HideEmptyFieldsCheckBox.IsChecked;
             }
+            finally
+            {
+                EndUiUpdate();
+            }
+            RefreshProfileFieldsView();
+        }
+
+        private void RowsHideEmptyFieldsCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (IsUpdatingUi) return;
+            _settingsService.HideEmptyFieldsInRows = RowsHideEmptyFieldsCheckBox.IsChecked == true;
+            RebuildRowsGridColumns();
+        }
+
+        private void ProfileHideEmptyFieldsCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (IsUpdatingUi) return;
+            _settingsService.HideEmptyFieldsInProfile = ProfileHideEmptyFieldsCheckBox.IsChecked == true;
+            BeginUiUpdate();
+            try
+            {
+                HideEmptyFieldsCheckBox.IsChecked = ProfileHideEmptyFieldsCheckBox.IsChecked;
+            }
+            finally
+            {
+                EndUiUpdate();
+            }
+            RefreshProfileFieldsView();
         }
 
         private void DeleteProfileButton_Click(object sender, RoutedEventArgs e)
         {
             if (_currentProfile == null) return;
             _fieldProfileService.DeleteProfile(_currentProfile);
+            _forceVisibleFieldKeys.Clear();
             _profiles = _fieldProfileService.LoadProfiles();
             SettingsProfileCombo.ItemsSource = _profiles;
             PrintProfileCombo.ItemsSource = _profiles;
@@ -1320,6 +1722,64 @@ namespace MaterialLabelPrinter.App
             if (!ReferenceEquals(e.OriginalSource, RootTabs)) return;
             SyncNavigationSelection();
             ClearEditorSelectionIfNotInSettings();
+        }
+
+        private void CollapseSettingsCardButton_Click(object sender, RoutedEventArgs e)
+        {
+            SetSettingsCardCollapsed(Convert.ToString((sender as FrameworkElement)?.Tag), true);
+        }
+
+        private void ExpandSettingsCardButton_Click(object sender, RoutedEventArgs e)
+        {
+            SetSettingsCardCollapsed(Convert.ToString((sender as FrameworkElement)?.Tag), false);
+        }
+
+        private void SetSettingsCardCollapsed(string? card, bool collapsed)
+        {
+            switch (card)
+            {
+                case "Profile":
+                    _profileCardCollapsed = collapsed;
+                    break;
+                case "Template":
+                    _templateCardCollapsed = collapsed;
+                    break;
+                case "Element":
+                    _elementCardCollapsed = collapsed;
+                    break;
+            }
+
+            ApplySettingsCardLayout();
+        }
+
+        private void ApplySettingsCardLayout()
+        {
+            if (FieldProfileExpandedContent == null) return;
+
+            const double collapsedWidth = 58;
+            FieldProfileExpandedContent.Visibility = _profileCardCollapsed ? Visibility.Collapsed : Visibility.Visible;
+            FieldProfileCollapsedContent.Visibility = _profileCardCollapsed ? Visibility.Visible : Visibility.Collapsed;
+            TemplateEditorExpandedContent.Visibility = _templateCardCollapsed ? Visibility.Collapsed : Visibility.Visible;
+            TemplateEditorCollapsedContent.Visibility = _templateCardCollapsed ? Visibility.Visible : Visibility.Collapsed;
+            ElementSettingsExpandedContent.Visibility = _elementCardCollapsed ? Visibility.Collapsed : Visibility.Visible;
+            ElementSettingsCollapsedContent.Visibility = _elementCardCollapsed ? Visibility.Visible : Visibility.Collapsed;
+
+            FieldProfileCard.Padding = _profileCardCollapsed ? new Thickness(4) : new Thickness(14);
+            TemplateEditorCard.Padding = _templateCardCollapsed ? new Thickness(4) : new Thickness(14);
+            ElementSettingsCard.Padding = _elementCardCollapsed ? new Thickness(4) : new Thickness(14);
+
+            FieldProfileColumn.MinWidth = _profileCardCollapsed ? collapsedWidth : 320;
+            FieldProfileColumn.Width = _profileCardCollapsed ? new GridLength(collapsedWidth) : new GridLength(0.95, GridUnitType.Star);
+            TemplateEditorColumn.MinWidth = _templateCardCollapsed ? collapsedWidth : 430;
+            TemplateEditorColumn.Width = _templateCardCollapsed ? new GridLength(collapsedWidth) : new GridLength(1.25, GridUnitType.Star);
+            ElementSettingsColumn.MinWidth = _elementCardCollapsed ? collapsedWidth : 330;
+            ElementSettingsColumn.MaxWidth = _elementCardCollapsed ? collapsedWidth : 330;
+            ElementSettingsColumn.Width = _elementCardCollapsed ? new GridLength(collapsedWidth) : new GridLength(330);
+
+            var splitterEnabled = !_profileCardCollapsed && !_templateCardCollapsed;
+            SettingsMiddleSplitter.Visibility = splitterEnabled ? Visibility.Visible : Visibility.Collapsed;
+            SettingsMiddleSplitter.IsEnabled = splitterEnabled;
+            SettingsSplitterColumn.Width = splitterEnabled ? new GridLength(8) : new GridLength(0);
         }
 
         private void SelectElement(TemplateElement model)
@@ -1988,14 +2448,6 @@ namespace MaterialLabelPrinter.App
             row["单位"] = "个";
             row["数量"] = "1000";
             row["计划到货日期"] = "2026-06-30";
-            row["瀛樿揣缂栫爜"] = "30501000632";
-            row["瀛樿揣鍚嶇О"] = "进液管";
-            row["瑙勬牸鍨嬪彿"] = "WIC202-504/ø16.5*50.75*41.5";
-            row["鍥惧彿"] = "HL-WIC202-504";
-            row["涓讳骇鍝佸浘鍙"] = "HL-WIC202";
-            row["鍗曚綅"] = "个";
-            row["鏁伴噺"] = "1000";
-            row["璁″垝鍒拌揣鏃ユ湡"] = "2026-06-30";
             SetPackageQuantity(row, 300);
             PackagingService.Split(row);
             return row;
@@ -2003,9 +2455,7 @@ namespace MaterialLabelPrinter.App
 
         private static void SetPackageQuantity(DynamicOrderRow row, int quantity)
         {
-            var property = typeof(DynamicOrderRow).GetProperties()
-                .FirstOrDefault(x => x.PropertyType == typeof(int?) && x.Name.Contains("閲"));
-            property?.SetValue(row, quantity);
+            row.包装量 = quantity;
         }
 
         private static string NormalizeColor(string? color)

@@ -243,6 +243,11 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
+        <Style x:Key="GridCellTextBlockStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
         <Style x:Key="DefaultBadgeStyle" TargetType="{x:Type Border}">
             <Setter Property="Height" Value="24" />
             <Setter Property="Padding" Value="8,0" />
@@ -316,6 +321,55 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
+        <Style x:Key="CollapseButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource ModernButtonStyle}">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="MinWidth" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="3" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="ClipToBounds" Value="False" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="CollapsedCardButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource CollapseButtonStyle}">
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="Width" Value="30" />
+            <Setter Property="MinWidth" Value="30" />
+            <Setter Property="Height" Value="30" />
+        </Style>
+
+        <Style x:Key="ChevronIconPathStyle" TargetType="{x:Type Path}">
+            <Setter Property="Width" Value="14" />
+            <Setter Property="Height" Value="14" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Stroke" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="StrokeThickness" Value="2.2" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="Fill" Value="{x:Null}" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+
+        <Style x:Key="ChevronIconViewboxStyle" TargetType="{x:Type Viewbox}">
+            <Setter Property="Width" Value="14" />
+            <Setter Property="Height" Value="14" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="CollapsedCardTitleStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="LineHeight" Value="18" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Margin" Value="0,12,0,0" />
+        </Style>
+
         <Style TargetType="{x:Type TextBox}">
             <Setter Property="MinHeight" Value="34" />
             <Setter Property="Padding" Value="9,4" />
@@ -334,11 +388,21 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="6"
                                 SnapsToDevicePixels="True">
-                            <ScrollViewer x:Name="PART_ContentHost"
-                                          Margin="{TemplateBinding Padding}"
-                                          VerticalAlignment="Center"
-                                          HorizontalAlignment="Stretch"
-                                          SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                            <Grid>
+                                <TextBlock x:Name="DisplayText"
+                                           Margin="{TemplateBinding Padding}"
+                                           VerticalAlignment="Center"
+                                           Foreground="{TemplateBinding Foreground}"
+                                           Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}}"
+                                           TextTrimming="CharacterEllipsis"
+                                           IsHitTestVisible="False" />
+                                <ScrollViewer x:Name="PART_ContentHost"
+                                              Margin="{TemplateBinding Padding}"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Stretch"
+                                              SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
+                                              Visibility="Hidden" />
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -348,6 +412,8 @@
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
                                 <Setter TargetName="Chrome" Property="Background" Value="#FFFFFF" />
                                 <Setter TargetName="Chrome" Property="BorderBrush" Value="#9DBCF8" />
+                                <Setter TargetName="DisplayText" Property="Visibility" Value="Hidden" />
+                                <Setter TargetName="PART_ContentHost" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Foreground" Value="#9AA5B5" />
@@ -835,14 +901,24 @@
                                 <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                                <Setter TargetName="CellChrome" Property="BorderBrush" Value="#9DBCF8" />
-                                <Setter TargetName="CellChrome" Property="BorderThickness" Value="1" />
+                                <Setter TargetName="CellChrome" Property="Background" Value="#FFFFFF" />
+                                <Setter TargetName="CellChrome" Property="BorderBrush" Value="#CFE0FF" />
+                                <Setter TargetName="CellChrome" Property="BorderThickness" Value="0" />
+                                <Setter TargetName="CellChrome" Property="Padding" Value="6,0" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="GridEditingTextBoxStyle" TargetType="{x:Type TextBox}" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="#FFFFFF" />
+        </Style>
+
     </Window.Resources>
 
     <Grid Background="{StaticResource AppBackgroundBrush}">
@@ -1053,16 +1129,37 @@
                                         <RowDefinition Height="*" />
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Text="数据列表" Style="{StaticResource SectionTitleStyle}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="数据列表" Style="{StaticResource SectionTitleStyle}" />
+                                        <CheckBox x:Name="RowsHideEmptyFieldsCheckBox"
+                                                  Grid.Column="1"
+                                                  Content="隐藏空字段"
+                                                  Checked="RowsHideEmptyFieldsCheckBox_Changed"
+                                                  Unchecked="RowsHideEmptyFieldsCheckBox_Changed" />
+                                    </Grid>
                                     <TabControl Grid.Row="1" Margin="0,12,0,0">
                                         <TabItem Header="字段分析与录入">
-                                            <DataGrid x:Name="RowsGrid"
+                                        <DataGrid x:Name="RowsGrid"
                                                       AutoGenerateColumns="False"
                                                       CanUserAddRows="False"
                                                       ItemsSource="{Binding Rows}"
                                                       LoadingRow="NumberedGrid_LoadingRow"
+                                                      PreviewMouseRightButtonDown="RowsGrid_PreviewMouseRightButtonDown"
+                                                      ContextMenuOpening="RowsGrid_ContextMenuOpening"
                                                       PreviewKeyDown="RowsGrid_PreviewKeyDown"
-                                                      CellEditEnding="RowsGrid_CellEditEnding" />
+                                                      SelectionChanged="RowsGrid_SelectionChanged"
+                                                      CellEditEnding="RowsGrid_CellEditEnding">
+                                                    <DataGrid.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="新增行" Click="AddRowsRowMenuItem_Click" />
+                                                            <MenuItem Header="删除行" Click="DeleteRowsRowMenuItem_Click" />
+                                                        </ContextMenu>
+                                                    </DataGrid.ContextMenu>
+                                        </DataGrid>
                                         </TabItem>
                                         <TabItem Header="拆分预览">
                                             <DataGrid x:Name="LabelsGrid"
@@ -1145,17 +1242,31 @@
                 </TabItem>
 
                 <TabItem Header="设置">
-                    <Grid MinWidth="1040">
+                    <Grid x:Name="SettingsLayoutGrid">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="0.95*" MinWidth="320" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="1.25*" MinWidth="430" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="330" MinWidth="330" MaxWidth="330" />
+                            <ColumnDefinition x:Name="FieldProfileColumn" Width="0.95*" MinWidth="320" />
+                            <ColumnDefinition x:Name="SettingsSplitterColumn" Width="8" />
+                            <ColumnDefinition x:Name="TemplateEditorColumn" Width="1.25*" MinWidth="430" />
+                            <ColumnDefinition x:Name="ElementSettingsSpacerColumn" Width="16" />
+                            <ColumnDefinition x:Name="ElementSettingsColumn" Width="330" MinWidth="330" MaxWidth="330" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}">
+                        <Border x:Name="FieldProfileCard" Grid.Column="0" Style="{StaticResource CardBorderStyle}">
                             <Grid>
+                                <Border x:Name="FieldProfileCollapsedContent" Visibility="Collapsed" Padding="6,10">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top">
+                                        <Button Style="{StaticResource CollapsedCardButtonStyle}"
+                                                Tag="Profile"
+                                                Click="ExpandSettingsCardButton_Click">
+                                            <Viewbox Style="{StaticResource ChevronIconViewboxStyle}">
+                                                <Path Style="{StaticResource ChevronIconPathStyle}" Data="M 2,1 L 8,5 L 2,9" />
+                                            </Viewbox>
+                                        </Button>
+                                        <TextBlock Text="字&#x0a;段&#x0a;方&#x0a;案"
+                                                   Style="{StaticResource CollapsedCardTitleStyle}" />
+                                    </StackPanel>
+                                </Border>
+                                <Grid x:Name="FieldProfileExpandedContent">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
@@ -1168,9 +1279,23 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="字段方案" Style="{StaticResource SectionTitleStyle}" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <CheckBox x:Name="ProfileHideEmptyFieldsCheckBox"
+                                                  Content="隐藏空字段"
+                                                  Checked="ProfileHideEmptyFieldsCheckBox_Changed"
+                                                  Unchecked="ProfileHideEmptyFieldsCheckBox_Changed" />
+                                        <Button Style="{StaticResource CollapseButtonStyle}"
+                                                Tag="Profile"
+                                                Click="CollapseSettingsCardButton_Click">
+                                            <Viewbox Style="{StaticResource ChevronIconViewboxStyle}">
+                                                <Path Style="{StaticResource ChevronIconPathStyle}" Data="M 8,1 L 2,5 L 8,9" />
+                                            </Viewbox>
+                                        </Button>
+                                    </StackPanel>
                                     <CheckBox x:Name="HideEmptyFieldsCheckBox"
                                               Grid.Column="1"
                                               Content="隐藏空字段"
+                                              Visibility="Collapsed"
                                               Checked="HideEmptyFieldsCheckBox_Changed"
                                               Unchecked="HideEmptyFieldsCheckBox_Changed" />
                                 </Grid>
@@ -1192,6 +1317,8 @@
                                           AutoGenerateColumns="False"
                                           CanUserAddRows="False"
                                           LoadingRow="ProfileFieldsGrid_LoadingRow"
+                                          BeginningEdit="ProfileFieldsGrid_BeginningEdit"
+                                          CellEditEnding="ProfileFieldsGrid_CellEditEnding"
                                           PreviewMouseRightButtonDown="ProfileFieldsGrid_PreviewMouseRightButtonDown"
                                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
                                           ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -1219,14 +1346,30 @@
                                            Foreground="{StaticResource TextMutedBrush}"
                                            TextWrapping="Wrap"
                                            Text="表头别名可用逗号、分号或竖线分隔。导入时会自动扫描前 30 行。" />
+                                </Grid>
                             </Grid>
                         </Border>
 
-                        <GridSplitter Grid.Column="1"
+                        <GridSplitter x:Name="SettingsMiddleSplitter"
+                                      Grid.Column="1"
                                       Style="{StaticResource SettingsSplitterStyle}" />
 
-                        <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
+                        <Border x:Name="TemplateEditorCard" Grid.Column="2" Style="{StaticResource CardBorderStyle}">
                             <Grid>
+                                <Border x:Name="TemplateEditorCollapsedContent" Visibility="Collapsed" Padding="6,10">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top">
+                                        <Button Style="{StaticResource CollapsedCardButtonStyle}"
+                                                Tag="Template"
+                                                Click="ExpandSettingsCardButton_Click">
+                                            <Viewbox Style="{StaticResource ChevronIconViewboxStyle}">
+                                                <Path Style="{StaticResource ChevronIconPathStyle}" Data="M 2,1 L 8,5 L 2,9" />
+                                            </Viewbox>
+                                        </Button>
+                                        <TextBlock Text="模&#x0a;板&#x0a;编&#x0a;辑"
+                                                   Style="{StaticResource CollapsedCardTitleStyle}" />
+                                    </StackPanel>
+                                </Border>
+                                <Grid x:Name="TemplateEditorExpandedContent">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
@@ -1245,6 +1388,13 @@
                                         <Button Content="另存为" Margin="8,0,0,0" Click="SaveAsTemplateButton_Click" />
                                         <Button Content="删除" Margin="8,0,0,0" Click="DeleteTemplateButton_Click" />
                                         <Button Content="设默认" Margin="8,0,0,0" Click="SetDefaultTemplateButton_Click" />
+                                        <Button Style="{StaticResource CollapseButtonStyle}"
+                                                Tag="Template"
+                                                Click="CollapseSettingsCardButton_Click">
+                                            <Viewbox Style="{StaticResource ChevronIconViewboxStyle}">
+                                                <Path Style="{StaticResource ChevronIconPathStyle}" Data="M 8,1 L 2,5 L 8,9" />
+                                            </Viewbox>
+                                        </Button>
                                     </WrapPanel>
                                 </Grid>
 
@@ -1331,14 +1481,44 @@
                                         </Grid>
                                     </Viewbox>
                                 </Border>
+                                </Grid>
                             </Grid>
                         </Border>
 
-                        <Border Grid.Column="4" Style="{StaticResource CardBorderStyle}">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                        <Border x:Name="ElementSettingsCard" Grid.Column="4" Style="{StaticResource CardBorderStyle}">
+                            <Grid>
+                                <Border x:Name="ElementSettingsCollapsedContent" Visibility="Collapsed" Padding="6,10">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top">
+                                        <Button Style="{StaticResource CollapsedCardButtonStyle}"
+                                                Tag="Element"
+                                                Click="ExpandSettingsCardButton_Click">
+                                            <Viewbox Style="{StaticResource ChevronIconViewboxStyle}">
+                                                <Path Style="{StaticResource ChevronIconPathStyle}" Data="M 2,1 L 8,5 L 2,9" />
+                                            </Viewbox>
+                                        </Button>
+                                        <TextBlock Text="元&#x0a;素&#x0a;设&#x0a;置"
+                                                   Style="{StaticResource CollapsedCardTitleStyle}" />
+                                    </StackPanel>
+                                </Border>
+                                <ScrollViewer x:Name="ElementSettingsExpandedContent"
+                                          VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled">
                                 <StackPanel>
-                                    <TextBlock Text="元素设置" Style="{StaticResource SectionTitleStyle}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="元素设置" Style="{StaticResource SectionTitleStyle}" />
+                                            <Button Grid.Column="1"
+                                                    Style="{StaticResource CollapseButtonStyle}"
+                                                    Tag="Element"
+                                                    Click="CollapseSettingsCardButton_Click">
+                                                <Viewbox Style="{StaticResource ChevronIconViewboxStyle}">
+                                                    <Path Style="{StaticResource ChevronIconPathStyle}" Data="M 8,1 L 2,5 L 8,9" />
+                                                </Viewbox>
+                                            </Button>
+                                    </Grid>
 
                                     <TextBlock Text="添加元素" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,5" />
                                     <UniformGrid Columns="3">
@@ -1444,8 +1624,9 @@
                                                Foreground="{StaticResource TextMutedBrush}"
                                                TextWrapping="Wrap"
                                                Margin="0,12,0,0" />
-                                </StackPanel>
+                               </StackPanel>
                             </ScrollViewer>
+                            </Grid>
                         </Border>
                     </Grid>
                 </TabItem>

@@ -6,11 +6,25 @@ namespace MaterialLabelPrinter.App.Services
     public sealed class AppSettingsService
     {
         private const string HideEmptyFieldsKey = "HideEmptyFields";
+        private const string HideEmptyFieldsInRowsKey = "HideEmptyFieldsInRows";
+        private const string HideEmptyFieldsInProfileKey = "HideEmptyFieldsInProfile";
 
         public bool HideEmptyFields
         {
             get => string.Equals(Get(HideEmptyFieldsKey, "false"), "true", StringComparison.OrdinalIgnoreCase);
             set => Set(HideEmptyFieldsKey, value ? "true" : "false");
+        }
+
+        public bool HideEmptyFieldsInRows
+        {
+            get => string.Equals(Get(HideEmptyFieldsInRowsKey, Get(HideEmptyFieldsKey, "false")), "true", StringComparison.OrdinalIgnoreCase);
+            set => Set(HideEmptyFieldsInRowsKey, value ? "true" : "false");
+        }
+
+        public bool HideEmptyFieldsInProfile
+        {
+            get => string.Equals(Get(HideEmptyFieldsInProfileKey, Get(HideEmptyFieldsKey, "false")), "true", StringComparison.OrdinalIgnoreCase);
+            set => Set(HideEmptyFieldsInProfileKey, value ? "true" : "false");
         }
 
         public string Get(string key, string defaultValue)
