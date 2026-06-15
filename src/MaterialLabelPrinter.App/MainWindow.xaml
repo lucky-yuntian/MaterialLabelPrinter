@@ -4,18 +4,439 @@
         Title="物料标签打印"
         Width="1320"
         Height="860"
-        MinWidth="640"
-        MinHeight="420"
+        MinWidth="980"
+        MinHeight="640"
         WindowStartupLocation="CenterScreen"
+        Background="#F4F7FB"
+        FontFamily="Microsoft YaHei UI"
+        FontSize="13"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
         AllowDrop="True"
         DragEnter="Window_DragEnter"
         DragOver="Window_DragOver"
         DragLeave="Window_DragLeave"
         Drop="Window_Drop"
         KeyDown="Window_KeyDown">
-    <Grid>
-        <DockPanel Background="#F4F6F8">
-            <Border DockPanel.Dock="Top" Background="#FFFFFF" BorderBrush="#D7DDE5" BorderThickness="0,0,0,1" Padding="14">
+    <Window.Resources>
+        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F4F7FB" />
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="SubtleSurfaceBrush" Color="#F8FAFD" />
+        <SolidColorBrush x:Key="PanelSurfaceBrush" Color="#EEF4FB" />
+        <SolidColorBrush x:Key="BorderBrushSoft" Color="#DCE5F0" />
+        <SolidColorBrush x:Key="BorderBrushStrong" Color="#C7D3E2" />
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#0F172A" />
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#475569" />
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#7A869A" />
+        <SolidColorBrush x:Key="PrimaryBrush" Color="#2563EB" />
+        <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#1D4ED8" />
+        <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#1E40AF" />
+        <SolidColorBrush x:Key="PrimaryTintBrush" Color="#EAF2FF" />
+        <SolidColorBrush x:Key="GridHeaderBrush" Color="#F5F8FC" />
+        <SolidColorBrush x:Key="GridSelectedBrush" Color="#DCEBFF" />
+
+        <Style x:Key="WorkspaceTabControlStyle" TargetType="{x:Type TabControl}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TabControl}">
+                        <ContentPresenter x:Name="PART_SelectedContentHost"
+                                          ContentSource="SelectedContent"
+                                          SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PageTabItemStyle" TargetType="{x:Type TabItem}">
+            <Setter Property="Padding" Value="16,8" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type TabItem}">
+                        <Border x:Name="Chrome"
+                                Margin="0,0,6,0"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              ContentSource="Header"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#F8FAFC" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#D7E2F0" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}" />
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PrimaryTintBrush}" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#CFE0FF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="{x:Type TabControl}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource PageTabItemStyle}" />
+        </Style>
+
+        <Style x:Key="ModernButtonStyle" TargetType="{x:Type Button}">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="13,7" />
+            <Setter Property="MinHeight" Value="34" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#F8FAFC" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource BorderBrushStrong}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#EEF3F9" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#9AA5B5" />
+                                <Setter TargetName="Chrome" Property="Background" Value="#F6F8FB" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#E5EAF2" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PrimaryButtonStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource ModernButtonStyle}">
+            <Setter Property="Foreground" Value="#FFFFFF" />
+            <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Button}">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PrimaryHoverBrush}" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource PrimaryHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PrimaryPressedBrush}" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="{StaticResource PrimaryPressedBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="#D6E3FF" />
+                                <Setter TargetName="Chrome" Property="Background" Value="#9BB9F4" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#9BB9F4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="{x:Type Button}" BasedOn="{StaticResource ModernButtonStyle}" />
+
+        <Style x:Key="NavRadioButtonStyle" TargetType="{x:Type RadioButton}">
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Margin" Value="12,2" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type RadioButton}">
+                        <Border x:Name="Chrome"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#F4F8FD" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter TargetName="Chrome" Property="Background" Value="{StaticResource PrimaryTintBrush}" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#D5E5FF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CardBorderStyle" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14" />
+        </Style>
+
+        <Style x:Key="SectionTitleStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="FieldLabelStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="ToolbarIconStyle" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style TargetType="{x:Type TextBox}">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style TargetType="{x:Type ComboBox}">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style TargetType="{x:Type CheckBox}">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style TargetType="{x:Type DataGrid}">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="BorderBrush" Value="{StaticResource BorderBrushSoft}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="GridLinesVisibility" Value="Horizontal" />
+            <Setter Property="HorizontalGridLinesBrush" Value="#E9EEF5" />
+            <Setter Property="VerticalGridLinesBrush" Value="Transparent" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="RowHeaderWidth" Value="0" />
+            <Setter Property="RowHeight" Value="36" />
+            <Setter Property="ColumnHeaderHeight" Value="38" />
+            <Setter Property="CanUserResizeRows" Value="False" />
+            <Setter Property="SelectionMode" Value="Single" />
+            <Setter Property="SelectionUnit" Value="FullRow" />
+            <Setter Property="AlternationCount" Value="2" />
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+        </Style>
+
+        <Style TargetType="{x:Type DataGridColumnHeader}">
+            <Setter Property="Background" Value="{StaticResource GridHeaderBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="BorderBrush" Value="#E1E8F1" />
+            <Setter Property="BorderThickness" Value="0,0,1,1" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+
+        <Style TargetType="{x:Type DataGridRow}">
+            <Setter Property="Background" Value="#FFFFFF" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Style.Triggers>
+                <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                    <Setter Property="Background" Value="#FBFCFE" />
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#F3F7FD" />
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{StaticResource GridSelectedBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style TargetType="{x:Type DataGridCell}">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid Background="{StaticResource AppBackgroundBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="148" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="0,0,1,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Margin="16,18,14,14">
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="26"
+                                Height="26"
+                                Background="{StaticResource PrimaryTintBrush}"
+                                CornerRadius="6">
+                            <TextBlock Text="&#xE8A5;"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       Foreground="{StaticResource PrimaryBrush}"
+                                       FontSize="14"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="物料标签"
+                                   Margin="9,0,0,0"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Row="1">
+                    <RadioButton x:Name="HomeNavButton"
+                                 GroupName="PrimaryNavigation"
+                                 Tag="0"
+                                 IsChecked="True"
+                                 Checked="NavigationButton_Checked"
+                                 Style="{StaticResource NavRadioButtonStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="15" Width="22" VerticalAlignment="Center" />
+                            <TextBlock Text="首页" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="SettingsNavButton"
+                                 GroupName="PrimaryNavigation"
+                                 Tag="1"
+                                 Checked="NavigationButton_Checked"
+                                 Style="{StaticResource NavRadioButtonStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="15" Width="22" VerticalAlignment="Center" />
+                            <TextBlock Text="设置" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="RecordsNavButton"
+                                 GroupName="PrimaryNavigation"
+                                 Tag="2"
+                                 Checked="NavigationButton_Checked"
+                                 Style="{StaticResource NavRadioButtonStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="15" Width="22" VerticalAlignment="Center" />
+                            <TextBlock Text="打印记录" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="HelpNavButton"
+                                 GroupName="PrimaryNavigation"
+                                 Tag="3"
+                                 Checked="NavigationButton_Checked"
+                                 Style="{StaticResource NavRadioButtonStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE897;" FontFamily="Segoe MDL2 Assets" FontSize="15" Width="22" VerticalAlignment="Center" />
+                            <TextBlock Text="帮助" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="AboutNavButton"
+                                 GroupName="PrimaryNavigation"
+                                 Tag="4"
+                                 Checked="NavigationButton_Checked"
+                                 Style="{StaticResource NavRadioButtonStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontSize="15" Width="22" VerticalAlignment="Center" />
+                            <TextBlock Text="关于" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                </StackPanel>
+
+                <TextBlock Grid.Row="2"
+                           Text="版本：1.0.0.0"
+                           Margin="18,0,0,20"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           FontSize="12" />
+            </Grid>
+        </Border>
+
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Border Background="#FFFFFF"
+                    BorderBrush="#E2E8F0"
+                    BorderThickness="0,0,0,1"
+                    Padding="20,14">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -23,45 +444,71 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="导入 Excel" Click="ImportButton_Click" />
-                        <Button Content="计算包装拆分" Click="CalculateButton_Click" />
-                        <Button Content="打印" Click="PrintButton_Click" />
+                        <Button Click="ImportButton_Click"
+                                Style="{StaticResource PrimaryButtonStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8E5;" Style="{StaticResource ToolbarIconStyle}" />
+                                <TextBlock Text="导入 Excel" />
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="10,0,0,0" Click="CalculateButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE9D2;" Style="{StaticResource ToolbarIconStyle}" />
+                                <TextBlock Text="计算包装拆分" />
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="10,0,0,0" Click="PrintButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE749;" Style="{StaticResource ToolbarIconStyle}" />
+                                <TextBlock Text="打印" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                     <TextBlock Grid.Column="1"
                                x:Name="StatusText"
-                               Margin="16,0"
+                               Margin="18,0"
                                VerticalAlignment="Center"
-                               Foreground="#475569"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis"
                                Text="请选择字段方案和模板，然后导入 Excel。" />
-                    <Button Grid.Column="2" Content="设置" Click="SettingsButton_Click" />
+                    <Button Grid.Column="2" Click="SettingsButton_Click">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE713;" Style="{StaticResource ToolbarIconStyle}" />
+                            <TextBlock Text="设置" />
+                        </StackPanel>
+                    </Button>
                 </Grid>
             </Border>
 
-            <TabControl x:Name="RootTabs" Margin="14" SelectionChanged="RootTabs_SelectionChanged">
+            <TabControl x:Name="RootTabs"
+                        Grid.Row="1"
+                        Margin="14"
+                        Style="{StaticResource WorkspaceTabControlStyle}"
+                        SelectionChanged="RootTabs_SelectionChanged">
                 <TabItem Header="打印">
-                    <Grid MinWidth="980">
+                    <Grid MinWidth="920">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <Border Background="#FFFFFF" BorderBrush="#D7DDE5" BorderThickness="1" Padding="12" Margin="0,0,0,12">
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="260" />
+                                    <ColumnDefinition Width="230" />
                                     <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="260" />
+                                    <ColumnDefinition Width="230" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="字段方案" VerticalAlignment="Center" />
+                                <TextBlock Text="字段方案" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
                                 <ComboBox x:Name="PrintProfileCombo"
                                           Grid.Column="1"
                                           Margin="8,0,18,0"
                                           DisplayMemberPath="Name"
                                           SelectedValuePath="Id"
                                           SelectionChanged="PrintProfileCombo_SelectionChanged" />
-                                <TextBlock Grid.Column="2" Text="打印模板" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="打印模板" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
                                 <ComboBox x:Name="PrintTemplateCombo"
                                           Grid.Column="3"
                                           Margin="8,0,18,0"
@@ -69,65 +516,106 @@
                                           SelectionChanged="PrintTemplateCombo_SelectionChanged" />
                                 <TextBlock x:Name="ParseInfoText"
                                            Grid.Column="4"
+                                           HorizontalAlignment="Right"
                                            VerticalAlignment="Center"
-                                           Foreground="#475569"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
                                            Text="默认模板会自动选中，可手动切换。" />
                             </Grid>
                         </Border>
 
                         <Grid Grid.Row="1">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="2*" />
+                                <ColumnDefinition Width="*" MinWidth="520" />
                                 <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="1*" />
+                                <ColumnDefinition Width="370" MinWidth="320" />
                             </Grid.ColumnDefinitions>
 
-                            <TabControl Grid.Column="0">
-                                <TabItem Header="字段分析与录入">
-                                    <DataGrid x:Name="RowsGrid"
-                                              Background="#FFFFFF"
-                                              AutoGenerateColumns="False"
-                                              ItemsSource="{Binding Rows}"
-                                              LoadingRow="NumberedGrid_LoadingRow"
-                                              PreviewKeyDown="RowsGrid_PreviewKeyDown"
-                                              CellEditEnding="RowsGrid_CellEditEnding" />
-                                </TabItem>
-                                <TabItem Header="拆分预览">
-                                    <DataGrid x:Name="LabelsGrid"
-                                              Background="#FFFFFF"
-                                              IsReadOnly="True"
-                                              CanUserAddRows="False"
-                                              AutoGenerateColumns="False"
-                                              LoadingRow="NumberedGrid_LoadingRow">
-                                        <DataGrid.Columns>
-                                            <DataGridTextColumn Header="序号" IsReadOnly="True" Binding="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Header}" Width="Auto" MinWidth="44" />
-                                            <DataGridTextColumn Header="标签序号" Binding="{Binding LabelIndex}" Width="Auto" MinWidth="72" />
-                                            <DataGridTextColumn Header="标签总数" Binding="{Binding LabelTotal}" Width="Auto" MinWidth="72" />
-                                            <DataGridTextColumn Header="数量" Binding="{Binding Quantity}" Width="Auto" MinWidth="80" />
-                                        </DataGrid.Columns>
-                                    </DataGrid>
-                                </TabItem>
-                            </TabControl>
+                            <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="数据列表" Style="{StaticResource SectionTitleStyle}" />
+                                    <TabControl Grid.Row="1" Margin="0,12,0,0">
+                                        <TabItem Header="字段分析与录入">
+                                            <DataGrid x:Name="RowsGrid"
+                                                      AutoGenerateColumns="False"
+                                                      ItemsSource="{Binding Rows}"
+                                                      LoadingRow="NumberedGrid_LoadingRow"
+                                                      PreviewKeyDown="RowsGrid_PreviewKeyDown"
+                                                      CellEditEnding="RowsGrid_CellEditEnding" />
+                                        </TabItem>
+                                        <TabItem Header="拆分预览">
+                                            <DataGrid x:Name="LabelsGrid"
+                                                      IsReadOnly="True"
+                                                      CanUserAddRows="False"
+                                                      AutoGenerateColumns="False"
+                                                      LoadingRow="NumberedGrid_LoadingRow">
+                                                <DataGrid.Columns>
+                                                    <DataGridTextColumn Header="序号" IsReadOnly="True" Binding="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Header}" Width="Auto" MinWidth="44" />
+                                                    <DataGridTextColumn Header="标签序号" Binding="{Binding LabelIndex}" Width="Auto" MinWidth="72" />
+                                                    <DataGridTextColumn Header="标签总数" Binding="{Binding LabelTotal}" Width="Auto" MinWidth="72" />
+                                                    <DataGridTextColumn Header="数量" Binding="{Binding Quantity}" Width="Auto" MinWidth="80" />
+                                                </DataGrid.Columns>
+                                            </DataGrid>
+                                        </TabItem>
+                                    </TabControl>
+                                    <TextBlock Grid.Row="2"
+                                               Margin="2,10,0,0"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               Text="导入后可直接编辑表格，包装量变化会自动更新拆分结果。" />
+                                </Grid>
+                            </Border>
 
-                            <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#D7DDE5" BorderThickness="1" Padding="14">
+                            <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Text="标签预览" FontWeight="SemiBold" FontSize="16" />
-                                    <Border Grid.Row="1" Margin="0,12,0,0" Background="#E8EDF3" Padding="14">
-                                        <Viewbox Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Canvas x:Name="PrintPreviewCanvas"
-                                                    Width="420"
-                                                    Height="300"
-                                                    Background="White"
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Top"
-                                                    ClipToBounds="True"
-                                                    Focusable="False"
-                                                    IsHitTestVisible="False" />
-                                        </Viewbox>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="标签预览" Style="{StaticResource SectionTitleStyle}" />
+                                        <Button Grid.Column="1" Click="PrintButton_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE749;" Style="{StaticResource ToolbarIconStyle}" />
+                                                <TextBlock Text="打印" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                    <Border Grid.Row="1"
+                                            Margin="0,12,0,0"
+                                            Background="{StaticResource PanelSurfaceBrush}"
+                                            CornerRadius="8"
+                                            Padding="14">
+                                        <Border Background="#FFFFFF"
+                                                CornerRadius="8"
+                                                Padding="12">
+                                            <Border.Effect>
+                                                <DropShadowEffect Color="#1E293B"
+                                                                  BlurRadius="8"
+                                                                  ShadowDepth="2"
+                                                                  Opacity="0.12" />
+                                            </Border.Effect>
+                                            <Viewbox Stretch="Uniform"
+                                                     HorizontalAlignment="Center"
+                                                     VerticalAlignment="Center">
+                                                <Canvas x:Name="PrintPreviewCanvas"
+                                                        Width="420"
+                                                        Height="300"
+                                                        Background="White"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Top"
+                                                        ClipToBounds="True"
+                                                        Focusable="False"
+                                                        IsHitTestVisible="False" />
+                                            </Viewbox>
+                                        </Border>
                                     </Border>
                                 </Grid>
                             </Border>
@@ -136,14 +624,16 @@
                 </TabItem>
 
                 <TabItem Header="设置">
-                    <Grid>
+                    <Grid MinWidth="1040">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="0.95*" MinWidth="300" />
+                            <ColumnDefinition Width="360" MinWidth="320" />
                             <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="1.55*" MinWidth="480" />
+                            <ColumnDefinition Width="*" MinWidth="430" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="330" MinWidth="300" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Background="#FFFFFF" BorderBrush="#D7DDE5" BorderThickness="1" Padding="12">
+                        <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -151,24 +641,30 @@
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Text="字段方案" FontWeight="SemiBold" FontSize="16" />
-                                <WrapPanel Grid.Row="1" Margin="0,10,0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="字段方案" Style="{StaticResource SectionTitleStyle}" />
+                                    <CheckBox x:Name="HideEmptyFieldsCheckBox"
+                                              Grid.Column="1"
+                                              Content="隐藏空字段"
+                                              Checked="HideEmptyFieldsCheckBox_Changed"
+                                              Unchecked="HideEmptyFieldsCheckBox_Changed" />
+                                </Grid>
+                                <StackPanel Grid.Row="1" Margin="0,12,0,12">
                                     <ComboBox x:Name="SettingsProfileCombo"
-                                              Width="230"
                                               DisplayMemberPath="Name"
                                               SelectedValuePath="Id"
                                               SelectionChanged="SettingsProfileCombo_SelectionChanged" />
-                                    <Button Content="新增方案" Click="NewProfileButton_Click" />
-                                    <Button Content="保存方案" Click="SaveProfileButton_Click" />
-                                    <Button Content="设默认方案" Click="SetDefaultProfileButton_Click" />
-                                    <Button Content="删除方案" Click="DeleteProfileButton_Click" />
-                                    <CheckBox x:Name="HideEmptyFieldsCheckBox"
-                                              Content="隐藏全空字段"
-                                              VerticalAlignment="Center"
-                                              Margin="12,0,0,0"
-                                              Checked="HideEmptyFieldsCheckBox_Changed"
-                                              Unchecked="HideEmptyFieldsCheckBox_Changed" />
-                                </WrapPanel>
+                                    <WrapPanel Margin="0,10,0,0">
+                                        <Button Content="新建方案" Click="NewProfileButton_Click" />
+                                        <Button Content="保存方案" Margin="8,0,0,0" Click="SaveProfileButton_Click" />
+                                        <Button Content="删除方案" Margin="8,0,0,0" Click="DeleteProfileButton_Click" />
+                                        <Button Content="设默认" Margin="8,8,0,0" Click="SetDefaultProfileButton_Click" />
+                                    </WrapPanel>
+                                </StackPanel>
                                 <DataGrid x:Name="ProfileFieldsGrid"
                                           Grid.Row="2"
                                           AutoGenerateColumns="False"
@@ -191,48 +687,77 @@
                                 </DataGrid>
                                 <TextBlock Grid.Row="3"
                                            Margin="0,10,0,0"
-                                           Foreground="#475569"
+                                           Foreground="{StaticResource TextMutedBrush}"
                                            TextWrapping="Wrap"
-                                           Text="表头别名可用逗号、分号或竖线分隔。导入时会自动扫描前 30 行，选择命中字段最多的行作为表头。" />
+                                           Text="表头别名可用逗号、分号或竖线分隔。导入时会自动扫描前 30 行。" />
                             </Grid>
                         </Border>
 
-                        <Grid Grid.Column="2">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-                            <Border Background="#FFFFFF" BorderBrush="#D7DDE5" BorderThickness="1" Padding="12" Margin="0,0,0,12">
-                                <WrapPanel VerticalAlignment="Center">
-                                    <TextBlock Text="模板" VerticalAlignment="Center" />
-                                    <ComboBox x:Name="SettingsTemplateCombo"
-                                              Width="220"
-                                              Margin="8,0,12,0"
-                                              DisplayMemberPath="Name"
-                                              SelectionChanged="SettingsTemplateCombo_SelectionChanged" />
-                                    <Button Content="新增" Click="NewTemplateButton_Click" />
-                                    <Button Content="保存" Click="SaveTemplateButton_Click" />
-                                    <Button Content="另存" Click="SaveAsTemplateButton_Click" />
-                                    <Button Content="删除" Click="DeleteTemplateButton_Click" />
-                                    <Button Content="设默认" Click="SetDefaultTemplateButton_Click" />
-                                    <TextBlock Text="名称" VerticalAlignment="Center" Margin="8,0,4,0" />
-                                    <TextBox x:Name="TemplateNameBox" Width="150" />
-                                    <TextBlock Text="纸宽(mm)" VerticalAlignment="Center" Margin="8,0,4,0" />
-                                    <TextBox x:Name="TemplatePrintWidthBox" Width="58" />
-                                    <TextBlock Text="纸高(mm)" VerticalAlignment="Center" Margin="8,0,4,0" />
-                                    <TextBox x:Name="TemplatePrintHeightBox" Width="58" />
-                                </WrapPanel>
-                            </Border>
+                        <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
 
-                            <Grid Grid.Row="1">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" MinWidth="360" />
-                                    <ColumnDefinition Width="10" />
-                                    <ColumnDefinition Width="320" MinWidth="280" />
-                                </Grid.ColumnDefinitions>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="模板编辑" Style="{StaticResource SectionTitleStyle}" />
+                                    <WrapPanel Grid.Column="1" HorizontalAlignment="Right">
+                                        <Button Content="新建" Click="NewTemplateButton_Click" />
+                                        <Button Content="保存" Margin="8,0,0,0" Click="SaveTemplateButton_Click" />
+                                        <Button Content="另存为" Margin="8,0,0,0" Click="SaveAsTemplateButton_Click" />
+                                        <Button Content="删除" Margin="8,0,0,0" Click="DeleteTemplateButton_Click" />
+                                        <Button Content="设默认" Margin="8,0,0,0" Click="SetDefaultTemplateButton_Click" />
+                                    </WrapPanel>
+                                </Grid>
 
-                                <Border Background="#E8EDF3" BorderBrush="#D7DDE5" BorderThickness="1" Padding="14">
-                                    <Viewbox Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Grid Grid.Row="1" Margin="0,12,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.35*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="1*" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="1*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="模板" Style="{StaticResource FieldLabelStyle}" />
+                                        <ComboBox x:Name="SettingsTemplateCombo"
+                                                  DisplayMemberPath="Name"
+                                                  SelectionChanged="SettingsTemplateCombo_SelectionChanged" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="名称" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox x:Name="TemplateNameBox" />
+                                    </StackPanel>
+                                    <Grid Grid.Column="4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="纸宽(mm)" Style="{StaticResource FieldLabelStyle}" />
+                                            <TextBox x:Name="TemplatePrintWidthBox" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="纸高(mm)" Style="{StaticResource FieldLabelStyle}" />
+                                            <TextBox x:Name="TemplatePrintHeightBox" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Grid>
+
+                                <Border Grid.Row="2"
+                                        Background="{StaticResource PanelSurfaceBrush}"
+                                        CornerRadius="8"
+                                        Padding="14">
+                                    <Viewbox Stretch="Uniform"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Center">
                                         <Grid x:Name="EditorSurface"
                                               Width="420"
                                               Height="300">
@@ -273,87 +798,163 @@
                                         </Grid>
                                     </Viewbox>
                                 </Border>
-
-                                <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" />
-
-                                <Border Grid.Column="2" Background="#FFFFFF" BorderBrush="#D7DDE5" BorderThickness="1" Padding="12">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                        <StackPanel>
-                                            <TextBlock Text="元素" FontWeight="SemiBold" FontSize="16" />
-                                            <WrapPanel Margin="0,10,0,12">
-                                                <Button Content="文本" Click="AddTextButton_Click" />
-                                                <Button Content="二维码" Click="AddQrButton_Click" />
-                                                <Button Content="条码" Click="AddBarcodeButton_Click" />
-                                                <Button Content="删除元素" FontWeight="SemiBold" Click="DeleteElementButton_Click" />
-                                            </WrapPanel>
-
-                                            <StackPanel x:Name="FieldPartEditorPanel" Visibility="Collapsed">
-                                                <TextBlock x:Name="FieldComboLabel" Text="绑定字段" />
-                                                <ComboBox x:Name="FieldCombo"
-                                                          DisplayMemberPath="DisplayName"
-                                                          SelectedValuePath="Key"
-                                                          SelectionChanged="ElementProperty_Changed" />
-                                            </StackPanel>
-                                            <StackPanel x:Name="FixedTextPartEditorPanel" Margin="0,10,0,0" Visibility="Collapsed">
-                                                <TextBlock x:Name="FixedTextLabel" Text="固定文本" />
-                                                <TextBox x:Name="FixedTextBox" TextChanged="ElementProperty_Changed" />
-                                            </StackPanel>
-                                            <TextBlock Text="组合内容" Margin="0,10,0,0" />
-                                            <DataGrid x:Name="ContentPartsGrid"
-                                                      Height="150"
-                                                      AutoGenerateColumns="False"
-                                                      CanUserAddRows="False"
-                                                      SelectionMode="Single"
-                                                      SelectionUnit="FullRow"
-                                                      LoadingRow="ContentPartsGrid_LoadingRow"
-                                                      CellEditEnding="ContentPartsGrid_CellEditEnding"
-                                                      SelectionChanged="ContentPartsGrid_SelectionChanged">
-                                                <DataGrid.Columns>
-                                                    <DataGridTextColumn Header="序号" IsReadOnly="True" Binding="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Header}" Width="Auto" MinWidth="44" />
-                                                    <DataGridTextColumn Header="类型" Binding="{Binding TypeName}" Width="Auto" MinWidth="64" />
-                                                    <DataGridTextColumn Header="内容/字段" Binding="{Binding Value}" Width="*" />
-                                                </DataGrid.Columns>
-                                            </DataGrid>
-                                            <WrapPanel Margin="0,8,0,0">
-                                                <Button Content="插入文本" Click="AddFixedPartButton_Click" />
-                                                <Button Content="插入字段" Click="AddFieldPartButton_Click" />
-                                                <Button Content="上移" Click="MovePartUpButton_Click" />
-                                                <Button Content="下移" Click="MovePartDownButton_Click" />
-                                            </WrapPanel>
-
-                                            <CheckBox x:Name="GlobalFontStyleCheckBox"
-                                                      Content="字体全局设置"
-                                                      Margin="0,10,0,0"
-                                                      Checked="ElementProperty_Changed"
-                                                      Unchecked="ElementProperty_Changed" />
-                                            <TextBlock Text="字体" Margin="0,10,0,0" />
-                                            <ComboBox x:Name="FontFamilyCombo" SelectionChanged="ElementProperty_Changed" />
-                                            <TextBlock Text="字号" Margin="0,10,0,0" />
-                                            <TextBox x:Name="FontSizeBox" TextChanged="ElementProperty_Changed" />
-                                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                                <CheckBox x:Name="BoldCheckBox" Content="粗体" Checked="ElementProperty_Changed" Unchecked="ElementProperty_Changed" />
-                                                <CheckBox x:Name="ItalicCheckBox" Content="斜体" Margin="16,0,0,0" Checked="ElementProperty_Changed" Unchecked="ElementProperty_Changed" />
-                                            </StackPanel>
-                                            <TextBlock Text="颜色" Margin="0,10,0,0" />
-                                            <TextBox x:Name="ForegroundBox" TextChanged="ElementProperty_Changed" />
-                                            <TextBlock Text="位置/尺寸" Margin="0,14,0,0" FontWeight="SemiBold" />
-                                            <UniformGrid Columns="2" Margin="0,8,0,0">
-                                                <TextBox x:Name="ElementXBox" TextChanged="ElementProperty_Changed" />
-                                                <TextBox x:Name="ElementYBox" TextChanged="ElementProperty_Changed" />
-                                                <TextBox x:Name="ElementWidthBox" TextChanged="ElementProperty_Changed" />
-                                                <TextBox x:Name="ElementHeightBox" TextChanged="ElementProperty_Changed" />
-                                            </UniformGrid>
-                                            <TextBlock Text="点击元素后可编辑属性；Delete 删除；方向键微调；Shift+方向键移动 10px。" Foreground="#475569" TextWrapping="Wrap" Margin="0,12,0,0" />
-                                        </StackPanel>
-                                    </ScrollViewer>
-                                </Border>
                             </Grid>
-                        </Grid>
+                        </Border>
+
+                        <Border Grid.Column="4" Style="{StaticResource CardBorderStyle}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel>
+                                    <TextBlock Text="元素设置" Style="{StaticResource SectionTitleStyle}" />
+
+                                    <TextBlock Text="添加元素" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,5" />
+                                    <UniformGrid Columns="3">
+                                        <Button Content="文本" Click="AddTextButton_Click" />
+                                        <Button Content="二维码" Margin="8,0,0,0" Click="AddQrButton_Click" />
+                                        <Button Content="条码" Margin="8,0,0,0" Click="AddBarcodeButton_Click" />
+                                    </UniformGrid>
+                                    <Button Content="删除元素"
+                                            Margin="0,8,0,0"
+                                            FontWeight="SemiBold"
+                                            Click="DeleteElementButton_Click" />
+
+                                    <StackPanel x:Name="FieldPartEditorPanel" Margin="0,14,0,0" Visibility="Collapsed">
+                                        <TextBlock x:Name="FieldComboLabel" Text="绑定字段" Style="{StaticResource FieldLabelStyle}" />
+                                        <ComboBox x:Name="FieldCombo"
+                                                  DisplayMemberPath="DisplayName"
+                                                  SelectedValuePath="Key"
+                                                  SelectionChanged="ElementProperty_Changed" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="FixedTextPartEditorPanel" Margin="0,12,0,0" Visibility="Collapsed">
+                                        <TextBlock x:Name="FixedTextLabel" Text="固定文本" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox x:Name="FixedTextBox" TextChanged="ElementProperty_Changed" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="组合内容" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,5" />
+                                    <DataGrid x:Name="ContentPartsGrid"
+                                              Height="150"
+                                              AutoGenerateColumns="False"
+                                              CanUserAddRows="False"
+                                              SelectionMode="Single"
+                                              SelectionUnit="FullRow"
+                                              LoadingRow="ContentPartsGrid_LoadingRow"
+                                              CellEditEnding="ContentPartsGrid_CellEditEnding"
+                                              SelectionChanged="ContentPartsGrid_SelectionChanged">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="序号" IsReadOnly="True" Binding="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Header}" Width="Auto" MinWidth="44" />
+                                            <DataGridTextColumn Header="类型" Binding="{Binding TypeName}" Width="Auto" MinWidth="64" />
+                                            <DataGridTextColumn Header="内容/字段" Binding="{Binding Value}" Width="*" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <Button Content="插入文本" Click="AddFixedPartButton_Click" />
+                                        <Button Content="插入字段" Margin="8,0,0,0" Click="AddFieldPartButton_Click" />
+                                        <Button Content="上移" Margin="8,8,0,0" Click="MovePartUpButton_Click" />
+                                        <Button Content="下移" Margin="8,8,0,0" Click="MovePartDownButton_Click" />
+                                    </WrapPanel>
+
+                                    <CheckBox x:Name="GlobalFontStyleCheckBox"
+                                              Content="字体全局设置"
+                                              Margin="0,14,0,0"
+                                              Checked="ElementProperty_Changed"
+                                              Unchecked="ElementProperty_Changed" />
+
+                                    <Grid Margin="0,12,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="92" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="字体" Style="{StaticResource FieldLabelStyle}" />
+                                            <ComboBox x:Name="FontFamilyCombo" SelectionChanged="ElementProperty_Changed" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="字号" Style="{StaticResource FieldLabelStyle}" />
+                                            <TextBox x:Name="FontSizeBox" TextChanged="ElementProperty_Changed" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                        <CheckBox x:Name="BoldCheckBox" Content="粗体" Checked="ElementProperty_Changed" Unchecked="ElementProperty_Changed" />
+                                        <CheckBox x:Name="ItalicCheckBox" Content="斜体" Margin="18,0,0,0" Checked="ElementProperty_Changed" Unchecked="ElementProperty_Changed" />
+                                    </StackPanel>
+
+                                    <TextBlock Text="颜色" Style="{StaticResource FieldLabelStyle}" Margin="0,12,0,5" />
+                                    <TextBox x:Name="ForegroundBox" TextChanged="ElementProperty_Changed" />
+
+                                    <TextBlock Text="位置/尺寸" Margin="0,16,0,0" Style="{StaticResource SectionTitleStyle}" FontSize="14" />
+                                    <Grid Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="34" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="12" />
+                                            <ColumnDefinition Width="42" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="8" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="X" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBox x:Name="ElementXBox" Grid.Column="1" TextChanged="ElementProperty_Changed" />
+                                        <TextBlock Grid.Column="3" Text="宽度" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBox x:Name="ElementWidthBox" Grid.Column="4" TextChanged="ElementProperty_Changed" />
+                                        <TextBlock Grid.Row="2" Text="Y" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBox x:Name="ElementYBox" Grid.Row="2" Grid.Column="1" TextChanged="ElementProperty_Changed" />
+                                        <TextBlock Grid.Row="2" Grid.Column="3" Text="高度" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBox x:Name="ElementHeightBox" Grid.Row="2" Grid.Column="4" TextChanged="ElementProperty_Changed" />
+                                    </Grid>
+
+                                    <TextBlock Text="点击元素后可编辑属性；Delete 删除；方向键微调；Shift+方向键移动 10px。"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,12,0,0" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Border>
                     </Grid>
                 </TabItem>
+
+                <TabItem Header="打印记录">
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="打印记录" Style="{StaticResource SectionTitleStyle}" />
+                            <TextBlock Margin="0,10,0,0"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="当前版本未启用打印记录存储。此入口预留给后续记录查询功能。" />
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+
+                <TabItem Header="帮助">
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="帮助" Style="{StaticResource SectionTitleStyle}" />
+                            <TextBlock Margin="0,10,0,0"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Text="使用流程：选择字段方案和打印模板，导入 Excel，确认字段解析结果，计算包装拆分后打印。设置页可维护字段方案和标签模板。" />
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+
+                <TabItem Header="关于">
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <TextBlock Text="关于" Style="{StaticResource SectionTitleStyle}" />
+                            <TextBlock Margin="0,10,0,0"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       Text="物料标签打印 1.0.0.0" />
+                        </StackPanel>
+                    </Border>
+                </TabItem>
             </TabControl>
-        </DockPanel>
+        </Grid>
+
         <Border x:Name="DropImportOverlay"
+                Grid.ColumnSpan="2"
                 Background="#BFFFFFFF"
                 Visibility="Collapsed"
                 IsHitTestVisible="False">
@@ -364,7 +965,7 @@
                         Background="#F8FAFC"
                         BorderBrush="#2563EB"
                         BorderThickness="1"
-                        CornerRadius="6"
+                        CornerRadius="8"
                         Padding="22,14">
                     <TextBlock Text="松开鼠标即可完成导入"
                                Foreground="#0F172A"

@@ -50,6 +50,7 @@ namespace MaterialLabelPrinter.App
         private bool _isDraggingElement;
         private bool _isResizingElement;
         private bool _syncingProfileSelection;
+        private bool _syncingNavigation;
         private TemplateContentPart? _selectedContentPart;
         private readonly DynamicOrderRow _designPreviewRow = CreateDesignPreviewRow();
 
@@ -77,6 +78,7 @@ namespace MaterialLabelPrinter.App
             FontFamilyCombo.SelectedItem = "Microsoft YaHei UI";
             HideEmptyFieldsCheckBox.IsChecked = _settingsService.HideEmptyFields;
             LoadInitialData();
+            SyncNavigationSelection();
         }
 
         private void LoadInitialData()
@@ -538,6 +540,36 @@ namespace MaterialLabelPrinter.App
         private void SettingsButton_Click(object sender, RoutedEventArgs e)
         {
             RootTabs.SelectedIndex = 1;
+        }
+
+        private void NavigationButton_Checked(object sender, RoutedEventArgs e)
+        {
+            if (_syncingNavigation) return;
+            if (RootTabs == null) return;
+            if (sender is not RadioButton button || button.Tag == null) return;
+            if (!int.TryParse(Convert.ToString(button.Tag, CultureInfo.InvariantCulture), out var index)) return;
+            if (index < 0 || index >= RootTabs.Items.Count) return;
+
+            RootTabs.SelectedIndex = index;
+        }
+
+        private void SyncNavigationSelection()
+        {
+            if (HomeNavButton == null) return;
+
+            _syncingNavigation = true;
+            try
+            {
+                HomeNavButton.IsChecked = RootTabs.SelectedIndex == 0;
+                SettingsNavButton.IsChecked = RootTabs.SelectedIndex == 1;
+                RecordsNavButton.IsChecked = RootTabs.SelectedIndex == 2;
+                HelpNavButton.IsChecked = RootTabs.SelectedIndex == 3;
+                AboutNavButton.IsChecked = RootTabs.SelectedIndex == 4;
+            }
+            finally
+            {
+                _syncingNavigation = false;
+            }
         }
 
         private void RowsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
@@ -1187,6 +1219,7 @@ namespace MaterialLabelPrinter.App
         private void RootTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!ReferenceEquals(e.OriginalSource, RootTabs)) return;
+            SyncNavigationSelection();
             ClearEditorSelectionIfNotInSettings();
         }
 
