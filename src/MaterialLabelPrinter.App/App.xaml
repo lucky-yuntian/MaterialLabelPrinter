@@ -14,7 +14,7 @@
         </Style>
         <Style TargetType="DataGrid">
             <Setter Property="AutoGenerateColumns" Value="True" />
-            <Setter Property="CanUserAddRows" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
             <Setter Property="CanUserDeleteRows" Value="True" />
             <Setter Property="SelectionUnit" Value="Cell" />
             <Setter Property="GridLinesVisibility" Value="All" />

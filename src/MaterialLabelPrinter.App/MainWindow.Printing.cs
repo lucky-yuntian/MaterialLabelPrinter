@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+using MaterialLabelPrinter.App.Models;
+using MaterialLabelPrinter.App.Services;
+using ZXing;
+
+namespace MaterialLabelPrinter.App
+{
+    public partial class MainWindow
+    {
+        private void ImportButton_Click(object sender, RoutedEventArgs e)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Filter = "Excel files (*.xls;*.xlsx)|*.xls;*.xlsx|All files (*.*)|*.*",
+                Title = "选择采购订单 Excel"
+            };
+            try
+            {
+                if (dialog.ShowDialog() != true) return;
+                ImportExcelFile(dialog.FileName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("打开导入文件失败：" + ex.Message, "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ImportExcelFile(string fileName)
+        {
+            if (_currentProfile == null)
+            {
+                MessageBox.Show("请先选择字段方案。", "物料标签打印");
+                return;
+            }
+
+            try
+            {
+                _currentDocument = _excelParser.Parse(fileName, _currentProfile);
+                RowsGrid.ItemsSource = _currentDocument.Rows;
+                RebuildRowsGridColumns();
+                RefreshProfileFieldsView();
+                ParseInfoText.Text = _currentDocument.ParseMessage;
+                StatusText.Text = Path.GetFileName(fileName) + " 已导入。";
+                RefreshDefaultRowSelection();
+                SyncLabelGrid();
+                PreviewCurrentLabel();
+                ShowHomeTab();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("导入失败：" + ex.Message, "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void Window_DragEnter(object sender, DragEventArgs e)
+        {
+            HandleExcelDrag(e);
+        }
+
+        private void Window_DragOver(object sender, DragEventArgs e)
+        {
+            HandleExcelDrag(e);
+        }
+
+        private void Window_DragLeave(object sender, DragEventArgs e)
+        {
+            DropImportOverlay.Visibility = Visibility.Collapsed;
+        }
+
+        private void Window_Drop(object sender, DragEventArgs e)
+        {
+            DropImportOverlay.Visibility = Visibility.Collapsed;
+            var file = GetDraggedExcelFile(e);
+            if (file == null)
+            {
+                MessageBox.Show("请拖入 .xls 或 .xlsx 文件。", "物料标签打印");
+                return;
+            }
+
+            ImportExcelFile(file);
+        }
+
+        private void HandleExcelDrag(DragEventArgs e)
+        {
+            if (GetDraggedExcelFile(e) != null)
+            {
+                e.Effects = DragDropEffects.Copy;
+                DropImportOverlay.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                e.Effects = DragDropEffects.None;
+                DropImportOverlay.Visibility = Visibility.Collapsed;
+            }
+
+            e.Handled = true;
+        }
+
+        private static string? GetDraggedExcelFile(DragEventArgs e)
+        {
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return null;
+            if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return null;
+            return files.FirstOrDefault(IsExcelFile);
+        }
+
+        private static bool IsExcelFile(string path)
+        {
+            var extension = Path.GetExtension(path);
+            return string.Equals(extension, ".xls", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void BuildDynamicColumns()
+        {
+            if (_currentProfile == null) return;
+            _gridColumnBuilder!.BuildRowsColumns(RowsGrid, _currentProfile, ShouldHideField);
+        }
+
+        private void ApplyGridTextTrimmingStyles()
+        {
+            _gridColumnBuilder!.ApplyTextStyles(new[] { RowsGrid, LabelsGrid, ProfileFieldsGrid, ContentPartsGrid });
+        }
+
+        private void EnsureRowsGridForCurrentProfile()
+        {
+            RowsGrid.ItemsSource = _currentDocument.Rows;
+            RebuildRowsGridColumns();
+        }
+
+        private void RebuildRowsGridColumns()
+        {
+            RowsGrid.Columns.Clear();
+            BuildDynamicColumns();
+            _gridColumnBuilder!.ApplyTextStyle(RowsGrid);
+        }
+
+        private void CalculateButton_Click(object sender, RoutedEventArgs e)
+        {
+            RebuildLabels();
+            SyncLabelGrid();
+            StatusText.Text = "已完成包装拆分。";
+        }
+
+        private List<DynamicPrintLabel> RebuildLabels()
+        {
+            _labels.Clear();
+            foreach (var row in _currentDocument.Rows)
+            {
+                foreach (var label in PackagingService.Split(row))
+                {
+                    _labels.Add(label);
+                }
+            }
+            return _labels.ToList();
+        }
+
+        private void PreviewCurrentLabel()
+        {
+            PrintPreviewCanvas.Children.Clear();
+            if (_currentTemplate == null || _currentDocument.Rows.Count == 0) return;
+            PrintPreviewCanvas.Width = _currentTemplate.PaperWidth;
+            PrintPreviewCanvas.Height = _currentTemplate.PaperHeight;
+            var row = GetPreviewPrintRow();
+            if (row == null) return;
+
+            foreach (var element in _currentTemplate.Elements)
+            {
+                var control = CreatePreviewElementControl(element, row);
+                PrintPreviewCanvas.Children.Add(control);
+                Canvas.SetLeft(control, element.X);
+                Canvas.SetTop(control, element.Y);
+            }
+        }
+
+        private void SyncLabelGrid()
+        {
+            LabelsGrid.ItemsSource = null;
+            LabelsGrid.ItemsSource = _labels;
+        }
+
+        private void NumberedGrid_LoadingRow(object sender, DataGridRowEventArgs e)
+        {
+            e.Row.Header = e.Row.GetIndex() + 1;
+        }
+
+        private static void RefreshRowNumbers(DataGrid grid)
+        {
+            foreach (var item in grid.Items)
+            {
+                if (grid.ItemContainerGenerator.ContainerFromItem(item) is DataGridRow row)
+                {
+                    row.Header = row.GetIndex() + 1;
+                }
+            }
+        }
+
+        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        {
+            ClearEditorSelectionIfNotInSettings();
+            if (_currentTemplate == null)
+            {
+                MessageBox.Show("请先选择打印模板。", "物料标签打印");
+                return;
+            }
+
+            var labels = RebuildLabels();
+            if (labels.Count == 0)
+            {
+                MessageBox.Show("没有可打印的拆分标签。请先导入数据，并为需要打印的行填写有效包装量。", "物料标签打印");
+                return;
+            }
+
+            PreviewCurrentLabel();
+            new PrintService().Print(_currentTemplate, labels);
+        }
+
+        private void RowsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (e.Row.Item is DynamicOrderRow row)
+                {
+                    PackagingService.Split(row);
+                }
+                PreviewCurrentLabel();
+            }));
+        }
+
+        private void RowsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            _selectedRow = RowsGrid.SelectedItem as DynamicOrderRow;
+            PreviewCurrentLabel();
+        }
+
+        private void RowsGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            var source = e.OriginalSource as DependencyObject;
+            var header = FindVisualParent<DataGridColumnHeader>(source);
+            if (header != null)
+            {
+                e.Handled = false;
+                return;
+            }
+
+            var row = FindVisualParent<DataGridRow>(source);
+            if (row == null)
+            {
+                RowsGrid.SelectedItem = null;
+                return;
+            }
+
+            row.Focus();
+            row.IsSelected = true;
+            RowsGrid.SelectedItem = row.Item;
+            _selectedRow = row.Item as DynamicOrderRow;
+        }
+
+        private void RowsGrid_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+        {
+            var source = e.OriginalSource as DependencyObject;
+            RowsGrid.ContextMenu = FindVisualParent<DataGridColumnHeader>(source) != null
+                ? CreateRowsHeaderContextMenu()
+                : CreateRowsBodyContextMenu();
+        }
+
+        private ContextMenu CreateRowsHeaderContextMenu()
+        {
+            return Ui.ContextMenuFactory.CreateRowsHeaderMenu(AddRowsFieldMenuItem_Click);
+        }
+
+        private ContextMenu CreateRowsBodyContextMenu()
+        {
+            return Ui.ContextMenuFactory.CreateRowsBodyMenu(AddRowsRowMenuItem_Click, DeleteRowsRowMenuItem_Click);
+        }
+
+        private void AddRowsFieldMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            AddFieldToCurrentProfile(focusProfileGrid: false);
+        }
+
+        private void AddRowsRowMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            var row = CreateEmptyRowForCurrentProfile();
+            _currentDocument.Rows.Add(row);
+            RowsGrid.ItemsSource = _currentDocument.Rows;
+            RowsGrid.SelectedItem = row;
+            RowsGrid.ScrollIntoView(row);
+            RefreshRowNumbers(RowsGrid);
+            PreviewCurrentLabel();
+
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                var firstEditableColumn = RowsGrid.Columns.FirstOrDefault(column => !column.IsReadOnly);
+                if (firstEditableColumn == null) return;
+                RowsGrid.CurrentCell = new DataGridCellInfo(row, firstEditableColumn);
+                RowsGrid.BeginEdit();
+            }));
+        }
+
+        private void DeleteRowsRowMenuItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (RowsGrid.SelectedItem is not DynamicOrderRow row) return;
+            _currentDocument.Rows.Remove(row);
+            if (ReferenceEquals(_selectedRow, row))
+            {
+                _selectedRow = _currentDocument.Rows.FirstOrDefault();
+            }
+
+            RefreshRowNumbers(RowsGrid);
+            RebuildLabels();
+            SyncLabelGrid();
+            RefreshProfileFieldsView();
+            PreviewCurrentLabel();
+        }
+
+        private void RowsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                RowsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+                RowsGrid.MoveFocus(new TraversalRequest(FocusNavigationDirection.Down));
+                return;
+            }
+
+            if (e.Key == Key.Up || e.Key == Key.Down || e.Key == Key.Left || e.Key == Key.Right)
+            {
+                RowsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            }
+        }
+
+        private DynamicOrderRow? GetPreviewPrintRow()
+        {
+            if (_selectedRow == null) return _currentDocument.Rows.FirstOrDefault() ?? _designPreviewRow;
+            var labels = PackagingService.Split(_selectedRow);
+            if (labels.Count == 0) return _selectedRow;
+            return PrintService.CreatePrintRow(labels[0]);
+        }
+
+        private static void SetPackageQuantity(DynamicOrderRow row, int quantity)
+        {
+            row.包装量 = quantity;
+        }
+    }
+}
