@@ -980,7 +980,46 @@ namespace MaterialLabelPrinter.App
 
         private DynamicOrderRow GetEditorPreviewRow()
         {
-            return _currentDocument.Rows.FirstOrDefault() ?? _designPreviewRow;
+            return CreateEditorPreviewRow();
+        }
+
+        private DynamicOrderRow CreateEditorPreviewRow()
+        {
+            var row = new DynamicOrderRow();
+            if (_currentProfile == null)
+            {
+                CopyPreviewValues(_designPreviewRow, row);
+                return row;
+            }
+
+            foreach (var field in _currentProfile.Fields.OrderBy(x => x.SortOrder))
+            {
+                row[field.Key] = field.Example;
+            }
+
+            foreach (var fallback in _designPreviewRow.Values)
+            {
+                if (!row.Values.ContainsKey(fallback.Key))
+                {
+                    row[fallback.Key] = fallback.Value;
+                }
+            }
+
+            row.包装量 = _designPreviewRow.包装量;
+            PackagingService.Split(row);
+            return row;
+        }
+
+        private static void CopyPreviewValues(DynamicOrderRow source, DynamicOrderRow target)
+        {
+            foreach (var value in source.Values)
+            {
+                target[value.Key] = value.Value;
+            }
+
+            target.包装量 = source.包装量;
+            target.打印张数 = source.打印张数;
+            target.拆分数量 = source.拆分数量;
         }
 
         private static DynamicOrderRow CreateDesignPreviewRow()
