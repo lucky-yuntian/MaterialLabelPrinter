@@ -105,14 +105,16 @@ namespace MaterialLabelPrinter.App.Services
                 IsBold = element.IsBold,
                 IsItalic = element.IsItalic,
                 Foreground = element.Foreground,
-                BarcodeFormat = element.BarcodeFormat
+                BarcodeFormat = element.BarcodeFormat,
+                HorizontalTextAlignment = element.HorizontalTextAlignment,
+                VerticalTextAlignment = element.VerticalTextAlignment
             };
         }
 
         private static void LoadElements(SQLiteConnection connection, LabelTemplate template)
         {
             using var command = new SQLiteCommand(@"
-SELECT ElementType, X, Y, Width, Height, FixedText, BoundField, FormatText, ContentPartsJson, UseGlobalFontStyle, FontSize, FontFamily, IsBold, IsItalic, Foreground, BarcodeFormat
+SELECT ElementType, X, Y, Width, Height, FixedText, BoundField, FormatText, ContentPartsJson, UseGlobalFontStyle, FontSize, FontFamily, IsBold, IsItalic, Foreground, BarcodeFormat, HorizontalTextAlignment, VerticalTextAlignment
 FROM TemplateElements
 WHERE TemplateId = @TemplateId
 ORDER BY Id;", connection);
@@ -121,6 +123,8 @@ ORDER BY Id;", connection);
             while (reader.Read())
             {
                 Enum.TryParse(Convert.ToString(reader["ElementType"]), out TemplateElementType type);
+                var horizontalAlignment = ParseHorizontalTextAlignment(Convert.ToString(reader["HorizontalTextAlignment"]));
+                var verticalAlignment = ParseVerticalTextAlignment(Convert.ToString(reader["VerticalTextAlignment"]));
                 template.Elements.Add(new TemplateElement
                 {
                     ElementType = type,
@@ -138,9 +142,25 @@ ORDER BY Id;", connection);
                     IsBold = Convert.ToInt32(reader["IsBold"]) == 1,
                     IsItalic = Convert.ToInt32(reader["IsItalic"]) == 1,
                     Foreground = Convert.ToString(reader["Foreground"]) ?? "#111827",
-                    BarcodeFormat = Convert.ToString(reader["BarcodeFormat"]) ?? "CODE_128"
+                    BarcodeFormat = Convert.ToString(reader["BarcodeFormat"]) ?? "CODE_128",
+                    HorizontalTextAlignment = horizontalAlignment,
+                    VerticalTextAlignment = verticalAlignment
                 });
             }
+        }
+
+        private static TemplateHorizontalTextAlignment ParseHorizontalTextAlignment(string? value)
+        {
+            return Enum.TryParse(value, true, out TemplateHorizontalTextAlignment alignment)
+                ? alignment
+                : TemplateHorizontalTextAlignment.Left;
+        }
+
+        private static TemplateVerticalTextAlignment ParseVerticalTextAlignment(string? value)
+        {
+            return Enum.TryParse(value, true, out TemplateVerticalTextAlignment alignment)
+                ? alignment
+                : TemplateVerticalTextAlignment.Top;
         }
 
         private void EnsureSeedTemplate()

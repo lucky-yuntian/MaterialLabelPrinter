@@ -48,7 +48,13 @@ namespace MaterialLabelPrinter.App
                     BorderBrush = Brushes.Transparent,
                     BorderThickness = new Thickness(2),
                     Background = Brushes.Transparent,
-                    Child = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }
+                    Child = new TextBlock
+                    {
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        VerticalAlignment = TemplateTextAlignment.ToVerticalAlignment(element.VerticalTextAlignment),
+                        TextAlignment = TemplateTextAlignment.ToTextAlignment(element.HorizontalTextAlignment),
+                        TextWrapping = TextWrapping.Wrap
+                    }
                 };
             }
             else
@@ -85,7 +91,13 @@ namespace MaterialLabelPrinter.App
                     Width = copy.Width,
                     Height = copy.Height,
                     Background = Brushes.Transparent,
-                    Child = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }
+                    Child = new TextBlock
+                    {
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        VerticalAlignment = TemplateTextAlignment.ToVerticalAlignment(copy.VerticalTextAlignment),
+                        TextAlignment = TemplateTextAlignment.ToTextAlignment(copy.HorizontalTextAlignment),
+                        TextWrapping = TextWrapping.Wrap
+                    }
                 };
             }
             else
@@ -269,6 +281,28 @@ namespace MaterialLabelPrinter.App
                 SyncFontPropertyUi(_selectedElement);
                 RefreshSelectedElementVisual();
                 DrawSelectionAdorner();
+                return;
+            }
+
+            if (ReferenceEquals(sender, HorizontalTextAlignmentCombo))
+            {
+                if (HorizontalTextAlignmentCombo.SelectedValue is TemplateHorizontalTextAlignment alignment)
+                {
+                    _selectedElement.HorizontalTextAlignment = alignment;
+                    RefreshSelectedElementVisual();
+                    DrawSelectionAdorner();
+                }
+                return;
+            }
+
+            if (ReferenceEquals(sender, VerticalTextAlignmentCombo))
+            {
+                if (VerticalTextAlignmentCombo.SelectedValue is TemplateVerticalTextAlignment alignment)
+                {
+                    _selectedElement.VerticalTextAlignment = alignment;
+                    RefreshSelectedElementVisual();
+                    DrawSelectionAdorner();
+                }
                 return;
             }
 
@@ -656,6 +690,9 @@ namespace MaterialLabelPrinter.App
                 BoldCheckBox.IsChecked = false;
                 ItalicCheckBox.IsChecked = false;
                 ForegroundBox.Text = "";
+                TextAlignmentPanel.Visibility = Visibility.Collapsed;
+                HorizontalTextAlignmentCombo.SelectedIndex = -1;
+                VerticalTextAlignmentCombo.SelectedIndex = -1;
                 ElementXBox.Text = "";
                 ElementYBox.Text = "";
                 ElementWidthBox.Text = "";
@@ -755,6 +792,9 @@ namespace MaterialLabelPrinter.App
                 LoadContentParts(model);
                 SyncContentPartPropertyUi(_selectedContentPart);
                 SyncFontPropertyUi(model);
+                TextAlignmentPanel.Visibility = model.ElementType == TemplateElementType.Text ? Visibility.Visible : Visibility.Collapsed;
+                HorizontalTextAlignmentCombo.SelectedValue = model.HorizontalTextAlignment;
+                VerticalTextAlignmentCombo.SelectedValue = model.VerticalTextAlignment;
                 ElementXBox.Text = model.X.ToString("0.##", CultureInfo.InvariantCulture);
                 ElementYBox.Text = model.Y.ToString("0.##", CultureInfo.InvariantCulture);
                 ElementWidthBox.Text = model.Width.ToString("0.##", CultureInfo.InvariantCulture);
@@ -826,6 +866,9 @@ namespace MaterialLabelPrinter.App
 
         private static void ApplyTextBlockContent(TextBlock textBlock, TemplateElement element, DynamicOrderRow? row, double fontScale)
         {
+            textBlock.TextAlignment = TemplateTextAlignment.ToTextAlignment(element.HorizontalTextAlignment);
+            textBlock.VerticalAlignment = TemplateTextAlignment.ToVerticalAlignment(element.VerticalTextAlignment);
+            textBlock.HorizontalAlignment = HorizontalAlignment.Stretch;
             textBlock.Inlines.Clear();
             textBlock.Text = "";
             if (element.UseGlobalFontStyle)
@@ -906,6 +949,14 @@ namespace MaterialLabelPrinter.App
             _selectedElement.ContentPartsJson = TemplateContentRenderer.SerializeParts(ordered);
             _selectedElement.FormatText = string.Concat(ordered.Select(part => part.PartType == TemplateContentPartType.Field ? "{字段}" : part.Value));
             _selectedElement.BoundField = ordered.FirstOrDefault(x => x.PartType == TemplateContentPartType.Field)?.Value ?? "";
+        }
+
+        private void CommitCurrentContentPartEdit()
+        {
+            if (ContentPartsGrid == null) return;
+            ContentPartsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            ContentPartsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+            SaveCurrentContentParts();
         }
 
         private void AddFixedPartButton_Click(object sender, RoutedEventArgs e) => AddPart(TemplateContentPartType.FixedText, "文本");

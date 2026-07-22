@@ -106,6 +106,7 @@ namespace MaterialLabelPrinter.App
         private void SaveTemplateButton_Click(object sender, RoutedEventArgs e)
         {
             if (_currentTemplate == null) return;
+            CommitCurrentContentPartEdit();
             _currentTemplate.Name = TemplateNameBox.Text.Trim();
             _currentTemplate.PrintWidthMm = Math.Max(1, ParseDouble(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm));
             _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
@@ -128,6 +129,7 @@ namespace MaterialLabelPrinter.App
         private void SaveAsTemplateButton_Click(object sender, RoutedEventArgs e)
         {
             if (_currentTemplate == null) return;
+            CommitCurrentContentPartEdit();
             _currentTemplate.PrintWidthMm = Math.Max(1, ParseDouble(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm));
             _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
             SyncTemplatePaperSize(_currentTemplate);

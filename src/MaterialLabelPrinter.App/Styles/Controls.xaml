@@ -881,4 +881,24 @@
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Background" Value="#FFFFFF" />
 </Style>
+
+<Style x:Key="GridDisplayComboBoxStyle" TargetType="{x:Type ComboBox}" BasedOn="{StaticResource {x:Type ComboBox}}">
+    <Setter Property="Height" Value="Auto" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Padding" Value="0,0,22,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+</Style>
+
+<Style x:Key="GridEditingComboBoxStyle" TargetType="{x:Type ComboBox}" BasedOn="{StaticResource {x:Type ComboBox}}">
+    <Setter Property="Height" Value="28" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Padding" Value="6,0,28,0" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Background" Value="#FFFFFF" />
+</Style>
 </ResourceDictionary>

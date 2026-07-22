@@ -288,6 +288,7 @@ namespace MaterialLabelPrinter.App
 
             _currentProfile.Fields.Remove(field);
             RefreshProfileFieldSortOrders();
+            PruneRowsColumnOrder();
 
             foreach (var row in _currentDocument.Rows)
             {
@@ -332,6 +333,7 @@ namespace MaterialLabelPrinter.App
 
             if (!string.Equals(oldKey, field.Key, StringComparison.Ordinal))
             {
+                ReplaceRowsColumnOrderKey(oldKey, field.Key);
                 if (_forceVisibleFieldKeys.Remove(oldKey))
                 {
                     _forceVisibleFieldKeys.Add(field.Key);

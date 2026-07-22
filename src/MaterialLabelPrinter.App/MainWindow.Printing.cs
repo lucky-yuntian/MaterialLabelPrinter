@@ -144,9 +144,114 @@ namespace MaterialLabelPrinter.App
 
         private void RebuildRowsGridColumns()
         {
+            var selectedRow = RowsGrid.SelectedItem as DynamicOrderRow;
             RowsGrid.Columns.Clear();
             BuildDynamicColumns();
             _gridColumnBuilder!.ApplyTextStyle(RowsGrid);
+            RestoreRowsColumnOrder();
+            RowsGrid.SelectedItem = selectedRow;
+        }
+
+        private void RestoreRowsColumnOrder()
+        {
+            if (_currentProfile == null || _currentProfile.Id <= 0) return;
+            var savedKeys = _settingsService.GetRowsColumnOrder(_currentProfile.Id);
+            if (savedKeys.Count == 0) return;
+
+            _restoringRowsColumnOrder = true;
+            try
+            {
+                var columnsByKey = RowsGrid.Columns
+                    .Where(column => !string.IsNullOrWhiteSpace(column.SortMemberPath))
+                    .GroupBy(column => column.SortMemberPath, StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+                var orderedColumns = new List<DataGridColumn>();
+                if (columnsByKey.TryGetValue("__row_number", out var numberColumn))
+                {
+                    orderedColumns.Add(numberColumn);
+                }
+
+                foreach (var key in savedKeys)
+                {
+                    if (!string.Equals(key, "__row_number", StringComparison.Ordinal) && columnsByKey.TryGetValue(key, out var column))
+                    {
+                        orderedColumns.Add(column);
+                    }
+                }
+
+                var missingFieldColumns = _currentProfile.Fields
+                    .OrderBy(field => field.SortOrder)
+                    .Select(field => columnsByKey.TryGetValue(field.Key, out var column) ? column : null)
+                    .Where(column => column != null && !orderedColumns.Contains(column))
+                    .Cast<DataGridColumn>()
+                    .ToList();
+                var fieldEndIndex = orderedColumns.FindLastIndex(column =>
+                    column.SortMemberPath != "__row_number"
+                    && column.SortMemberPath != "包装量"
+                    && column.SortMemberPath != "打印张数"
+                    && column.SortMemberPath != "拆分数量");
+                var insertionIndex = fieldEndIndex < 0 ? Math.Min(2, orderedColumns.Count) : fieldEndIndex + 1;
+                orderedColumns.InsertRange(insertionIndex, missingFieldColumns);
+                orderedColumns.AddRange(RowsGrid.Columns.Where(column => !orderedColumns.Contains(column)));
+                for (var index = 0; index < orderedColumns.Count; index++)
+                {
+                    orderedColumns[index].DisplayIndex = index;
+                }
+            }
+            finally
+            {
+                _restoringRowsColumnOrder = false;
+            }
+        }
+
+        private void RowsGrid_ColumnReordered(object sender, DataGridColumnEventArgs e)
+        {
+            if (_restoringRowsColumnOrder || _currentProfile == null || _currentProfile.Id <= 0) return;
+            var numberColumn = RowsGrid.Columns.FirstOrDefault(column => column.SortMemberPath == "__row_number");
+            if (numberColumn != null && numberColumn.DisplayIndex != 0)
+            {
+                _restoringRowsColumnOrder = true;
+                try
+                {
+                    numberColumn.DisplayIndex = 0;
+                }
+                finally
+                {
+                    _restoringRowsColumnOrder = false;
+                }
+            }
+
+            var keys = RowsGrid.Columns
+                .OrderBy(column => column.DisplayIndex)
+                .Select(column => column.SortMemberPath)
+                .Where(key => !string.IsNullOrWhiteSpace(key) && !string.Equals(key, "__row_number", StringComparison.Ordinal))
+                .Cast<string>()
+                .ToList();
+            _settingsService.SetRowsColumnOrder(_currentProfile.Id, keys);
+        }
+
+        private void ReplaceRowsColumnOrderKey(string oldKey, string newKey)
+        {
+            if (_currentProfile == null || _currentProfile.Id <= 0 || string.Equals(oldKey, newKey, StringComparison.Ordinal)) return;
+            var keys = _settingsService.GetRowsColumnOrder(_currentProfile.Id)
+                .Select(key => string.Equals(key, oldKey, StringComparison.Ordinal) ? newKey : key)
+                .ToList();
+            _settingsService.SetRowsColumnOrder(_currentProfile.Id, keys);
+        }
+
+        private void PruneRowsColumnOrder()
+        {
+            if (_currentProfile == null || _currentProfile.Id <= 0) return;
+            var validKeys = new HashSet<string>(_currentProfile.Fields.Select(field => field.Key), StringComparer.Ordinal)
+            {
+                "包装量",
+                "打印张数",
+                "拆分数量"
+            };
+            var keys = _settingsService.GetRowsColumnOrder(_currentProfile.Id)
+                .Where(validKeys.Contains)
+                .ToList();
+            _settingsService.SetRowsColumnOrder(_currentProfile.Id, keys);
         }
 
         private void CalculateButton_Click(object sender, RoutedEventArgs e)

@@ -70,7 +70,12 @@ namespace MaterialLabelPrinter.App.Services
 
         public static string SerializeParts(IEnumerable<TemplateContentPart> parts)
         {
-            return Serializer.Serialize(parts.OrderBy(x => x.SortOrder).ToList());
+            var orderedParts = parts.Select((part, index) =>
+            {
+                part.SortOrder = index;
+                return part;
+            }).ToList();
+            return Serializer.Serialize(orderedParts);
         }
 
         public static List<TemplateContentPart> FromLegacy(TemplateElement element)

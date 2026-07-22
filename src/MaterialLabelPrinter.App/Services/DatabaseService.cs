@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS TemplateElements (
     IsItalic INTEGER NOT NULL DEFAULT 0,
     Foreground TEXT,
     BarcodeFormat TEXT,
+    HorizontalTextAlignment TEXT NOT NULL DEFAULT 'Left',
+    VerticalTextAlignment TEXT NOT NULL DEFAULT 'Top',
     FOREIGN KEY (TemplateId) REFERENCES LabelTemplates(Id)
 );");
             Execute(connection, @"
@@ -126,6 +128,8 @@ CREATE TABLE IF NOT EXISTS OrderRows (
             EnsureColumn(connection, "TemplateElements", "Foreground", "TEXT");
             EnsureColumn(connection, "TemplateElements", "ContentPartsJson", "TEXT");
             EnsureColumn(connection, "TemplateElements", "UseGlobalFontStyle", "INTEGER NOT NULL DEFAULT 1");
+            EnsureColumn(connection, "TemplateElements", "HorizontalTextAlignment", "TEXT NOT NULL DEFAULT 'Left'");
+            EnsureColumn(connection, "TemplateElements", "VerticalTextAlignment", "TEXT NOT NULL DEFAULT 'Top'");
             EnsureColumn(connection, "FieldDefinitions", "FieldScope", "TEXT NOT NULL DEFAULT 'Detail'");
         }
 
@@ -216,9 +220,9 @@ SELECT last_insert_rowid();", connection, transaction);
             {
                 using var elementCommand = new SQLiteCommand(@"
 INSERT INTO TemplateElements
-(TemplateId, ElementType, X, Y, Width, Height, FixedText, BoundField, FormatText, ContentPartsJson, UseGlobalFontStyle, FontSize, FontFamily, IsBold, IsItalic, Foreground, BarcodeFormat)
+(TemplateId, ElementType, X, Y, Width, Height, FixedText, BoundField, FormatText, ContentPartsJson, UseGlobalFontStyle, FontSize, FontFamily, IsBold, IsItalic, Foreground, BarcodeFormat, HorizontalTextAlignment, VerticalTextAlignment)
 VALUES
-(@TemplateId, @ElementType, @X, @Y, @Width, @Height, @FixedText, @BoundField, @FormatText, @ContentPartsJson, @UseGlobalFontStyle, @FontSize, @FontFamily, @IsBold, @IsItalic, @Foreground, @BarcodeFormat);", connection, transaction);
+(@TemplateId, @ElementType, @X, @Y, @Width, @Height, @FixedText, @BoundField, @FormatText, @ContentPartsJson, @UseGlobalFontStyle, @FontSize, @FontFamily, @IsBold, @IsItalic, @Foreground, @BarcodeFormat, @HorizontalTextAlignment, @VerticalTextAlignment);", connection, transaction);
                 elementCommand.Parameters.AddWithValue("@TemplateId", templateId);
                 elementCommand.Parameters.AddWithValue("@ElementType", element.ElementType.ToString());
                 elementCommand.Parameters.AddWithValue("@X", element.X);
@@ -236,6 +240,8 @@ VALUES
                 elementCommand.Parameters.AddWithValue("@IsItalic", element.IsItalic ? 1 : 0);
                 elementCommand.Parameters.AddWithValue("@Foreground", element.Foreground);
                 elementCommand.Parameters.AddWithValue("@BarcodeFormat", element.BarcodeFormat);
+                elementCommand.Parameters.AddWithValue("@HorizontalTextAlignment", element.HorizontalTextAlignment.ToString());
+                elementCommand.Parameters.AddWithValue("@VerticalTextAlignment", element.VerticalTextAlignment.ToString());
                 elementCommand.ExecuteNonQuery();
             }
 

@@ -44,6 +44,21 @@ namespace MaterialLabelPrinter.Tests
             invalidRow.包装量 = 0;
             AssertEqual(0, PackagingService.Split(invalidRow).Count, "invalid package split");
 
+            var orderedParts = new[]
+            {
+                new TemplateContentPart { PartType = TemplateContentPartType.FixedText, Value = "A", SortOrder = 20 },
+                new TemplateContentPart { PartType = TemplateContentPartType.FixedText, Value = "B", SortOrder = 1 },
+                new TemplateContentPart { PartType = TemplateContentPartType.FixedText, Value = "C", SortOrder = 9 }
+            };
+            var partsJson = TemplateContentRenderer.SerializeParts(orderedParts);
+            var reloadedParts = TemplateContentRenderer.ParseParts(partsJson);
+            AssertEqual("ABC", string.Concat(reloadedParts.Select(part => part.Value)), "content part collection order");
+            AssertEqual(0, reloadedParts[0].SortOrder, "content part first sort order");
+            AssertEqual(1, reloadedParts[1].SortOrder, "content part second sort order");
+            AssertEqual(2, reloadedParts[2].SortOrder, "content part third sort order");
+            var orderedElement = new TemplateElement { ContentPartsJson = partsJson };
+            AssertEqual("ABC", TemplateContentRenderer.Render(orderedElement, null), "content part render order");
+
             Console.WriteLine("All parser and packaging checks passed.");
             return 0;
         }

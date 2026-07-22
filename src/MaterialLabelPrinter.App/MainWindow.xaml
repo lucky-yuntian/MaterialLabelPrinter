@@ -18,7 +18,8 @@
         DragOver="Window_DragOver"
         DragLeave="Window_DragLeave"
         Drop="Window_Drop"
-        KeyDown="Window_KeyDown">
+        KeyDown="Window_KeyDown"
+        Closing="Window_Closing">
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -252,13 +253,15 @@
                                         <DataGrid x:Name="RowsGrid"
                                                       AutoGenerateColumns="False"
                                                       CanUserAddRows="False"
+                                                      CanUserReorderColumns="True"
                                                       ItemsSource="{Binding Rows}"
                                                       LoadingRow="NumberedGrid_LoadingRow"
                                                       PreviewMouseRightButtonDown="RowsGrid_PreviewMouseRightButtonDown"
                                                       ContextMenuOpening="RowsGrid_ContextMenuOpening"
                                                       PreviewKeyDown="RowsGrid_PreviewKeyDown"
                                                       SelectionChanged="RowsGrid_SelectionChanged"
-                                                      CellEditEnding="RowsGrid_CellEditEnding">
+                                                      CellEditEnding="RowsGrid_CellEditEnding"
+                                                      ColumnReordered="RowsGrid_ColumnReordered">
                                                     <DataGrid.ContextMenu>
                                                         <ContextMenu>
                                                             <MenuItem Header="新增行" Click="AddRowsRowMenuItem_Click" />
@@ -440,8 +443,24 @@
                                         <DataGridTextColumn Header="字段Key" Binding="{Binding Key}" Width="Auto" MinWidth="95" />
                                         <DataGridTextColumn Header="显示名" Binding="{Binding DisplayName}" Width="Auto" MinWidth="95" />
                                         <DataGridTextColumn Header="表头别名" Binding="{Binding HeaderAliases}" Width="Auto" MinWidth="160" />
-                                        <DataGridTextColumn Header="类型" Binding="{Binding DataType}" Width="Auto" MinWidth="70" />
-                                        <DataGridTextColumn Header="范围" Binding="{Binding FieldScope}" Width="Auto" MinWidth="70" />
+                                        <DataGridComboBoxColumn x:Name="FieldDataTypeColumn"
+                                                                Header="类型"
+                                                                DisplayMemberPath="Display"
+                                                                SelectedValuePath="Value"
+                                                                SelectedValueBinding="{Binding DataType, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                ElementStyle="{StaticResource GridDisplayComboBoxStyle}"
+                                                                EditingElementStyle="{StaticResource GridEditingComboBoxStyle}"
+                                                                Width="Auto"
+                                                                MinWidth="70" />
+                                        <DataGridComboBoxColumn x:Name="FieldScopeColumn"
+                                                                Header="范围"
+                                                                DisplayMemberPath="Display"
+                                                                SelectedValuePath="Value"
+                                                                SelectedValueBinding="{Binding FieldScope, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                ElementStyle="{StaticResource GridDisplayComboBoxStyle}"
+                                                                EditingElementStyle="{StaticResource GridEditingComboBoxStyle}"
+                                                                Width="Auto"
+                                                                MinWidth="70" />
                                         <DataGridCheckBoxColumn Header="必填" Binding="{Binding IsRequired}" Width="Auto" MinWidth="55" />
                                         <DataGridCheckBoxColumn Header="关键" Binding="{Binding IsKeyField}" Width="Auto" MinWidth="55" />
                                         <DataGridTextColumn Header="示例" Binding="{Binding Example}" Width="Auto" MinWidth="120" />
@@ -697,6 +716,31 @@
                                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                         <CheckBox x:Name="BoldCheckBox" Content="粗体" Checked="ElementProperty_Changed" Unchecked="ElementProperty_Changed" />
                                         <CheckBox x:Name="ItalicCheckBox" Content="斜体" Margin="18,0,0,0" Checked="ElementProperty_Changed" Unchecked="ElementProperty_Changed" />
+                                    </StackPanel>
+
+                                    <StackPanel x:Name="TextAlignmentPanel" Margin="0,12,0,0" Visibility="Collapsed">
+                                        <TextBlock Text="文字对齐" Style="{StaticResource FieldLabelStyle}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="10" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="水平" Style="{StaticResource FieldLabelStyle}" />
+                                                <ComboBox x:Name="HorizontalTextAlignmentCombo"
+                                                          DisplayMemberPath="Display"
+                                                          SelectedValuePath="Value"
+                                                          SelectionChanged="ElementProperty_Changed" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="垂直" Style="{StaticResource FieldLabelStyle}" />
+                                                <ComboBox x:Name="VerticalTextAlignmentCombo"
+                                                          DisplayMemberPath="Display"
+                                                          SelectedValuePath="Value"
+                                                          SelectionChanged="ElementProperty_Changed" />
+                                            </StackPanel>
+                                        </Grid>
                                     </StackPanel>
 
                                     <TextBlock Text="颜色" Style="{StaticResource FieldLabelStyle}" Margin="0,12,0,5" />

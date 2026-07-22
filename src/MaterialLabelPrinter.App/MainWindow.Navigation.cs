@@ -141,6 +141,16 @@ namespace MaterialLabelPrinter.App
             ClearEditorSelectionIfNotInSettings();
         }
 
+        private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+        {
+            if (WindowState == WindowState.Maximized) return;
+            if (Width >= MinWidth && Height >= MinHeight)
+            {
+                _settingsService.WindowWidth = Width;
+                _settingsService.WindowHeight = Height;
+            }
+        }
+
         private void CollapseSettingsCardButton_Click(object sender, RoutedEventArgs e)
         {
             SetSettingsCardCollapsed(Convert.ToString((sender as FrameworkElement)?.Tag), true);

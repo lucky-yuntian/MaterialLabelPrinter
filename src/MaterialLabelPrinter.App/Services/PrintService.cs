@@ -106,13 +106,19 @@ namespace MaterialLabelPrinter.App.Services
             {
                 var textBlock = new TextBlock
                 {
-                    Width = width,
-                    Height = height,
                     TextWrapping = TextWrapping.Wrap,
-                    VerticalAlignment = VerticalAlignment.Center
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = TemplateTextAlignment.ToVerticalAlignment(element.VerticalTextAlignment),
+                    TextAlignment = TemplateTextAlignment.ToTextAlignment(element.HorizontalTextAlignment)
                 };
                 ApplyTextBlockContent(textBlock, element, row, Math.Min(scaleX, scaleY));
-                return textBlock;
+                return new Border
+                {
+                    Width = width,
+                    Height = height,
+                    Background = Brushes.Transparent,
+                    Child = textBlock
+                };
             }
 
             var value = TemplateContentRenderer.Render(element, row);
@@ -128,6 +134,9 @@ namespace MaterialLabelPrinter.App.Services
 
         private static void ApplyTextBlockContent(TextBlock textBlock, TemplateElement element, DynamicOrderRow row, double fontScale)
         {
+            textBlock.TextAlignment = TemplateTextAlignment.ToTextAlignment(element.HorizontalTextAlignment);
+            textBlock.VerticalAlignment = TemplateTextAlignment.ToVerticalAlignment(element.VerticalTextAlignment);
+            textBlock.HorizontalAlignment = HorizontalAlignment.Stretch;
             textBlock.Inlines.Clear();
             textBlock.Text = "";
             if (element.UseGlobalFontStyle)

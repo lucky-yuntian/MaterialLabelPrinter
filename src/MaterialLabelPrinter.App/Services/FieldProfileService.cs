@@ -83,8 +83,10 @@ VALUES
                 fieldCommand.Parameters.AddWithValue("@FieldKey", field.Key);
                 fieldCommand.Parameters.AddWithValue("@DisplayName", field.DisplayName);
                 fieldCommand.Parameters.AddWithValue("@HeaderAliases", field.HeaderAliases);
+                field.DataType = NormalizeDataType(field.DataType);
+                field.FieldScope = NormalizeFieldScope(field.FieldScope);
                 fieldCommand.Parameters.AddWithValue("@DataType", field.DataType);
-                fieldCommand.Parameters.AddWithValue("@FieldScope", string.IsNullOrWhiteSpace(field.FieldScope) ? "Detail" : field.FieldScope);
+                fieldCommand.Parameters.AddWithValue("@FieldScope", field.FieldScope);
                 fieldCommand.Parameters.AddWithValue("@IsRequired", field.IsRequired ? 1 : 0);
                 fieldCommand.Parameters.AddWithValue("@IsKeyField", field.IsKeyField ? 1 : 0);
                 fieldCommand.Parameters.AddWithValue("@SortOrder", order++);
@@ -133,14 +135,28 @@ ORDER BY SortOrder;", connection);
                     Key = Convert.ToString(reader["FieldKey"]) ?? "",
                     DisplayName = Convert.ToString(reader["DisplayName"]) ?? "",
                     HeaderAliases = Convert.ToString(reader["HeaderAliases"]) ?? "",
-                    DataType = Convert.ToString(reader["DataType"]) ?? "Text",
-                    FieldScope = Convert.ToString(reader["FieldScope"]) ?? "Detail",
+                    DataType = NormalizeDataType(Convert.ToString(reader["DataType"])),
+                    FieldScope = NormalizeFieldScope(Convert.ToString(reader["FieldScope"])),
                     IsRequired = Convert.ToInt32(reader["IsRequired"]) == 1,
                     IsKeyField = Convert.ToInt32(reader["IsKeyField"]) == 1,
                     SortOrder = Convert.ToInt32(reader["SortOrder"]),
                     Example = Convert.ToString(reader["Example"]) ?? ""
                 });
             }
+        }
+
+        private static string NormalizeDataType(string? value)
+        {
+            return string.Equals(value, "Number", StringComparison.OrdinalIgnoreCase)
+                ? "Number"
+                : string.Equals(value, "Date", StringComparison.OrdinalIgnoreCase)
+                    ? "Date"
+                    : "Text";
+        }
+
+        private static string NormalizeFieldScope(string? value)
+        {
+            return string.Equals(value, "Header", StringComparison.OrdinalIgnoreCase) ? "Header" : "Detail";
         }
 
         private void EnsureSeedProfile()

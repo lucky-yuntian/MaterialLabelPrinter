@@ -57,6 +57,7 @@ namespace MaterialLabelPrinter.App
         private bool _syncingProfileSelection;
         private bool _syncingTemplateSelection;
         private bool _syncingNavigation;
+        private bool _restoringRowsColumnOrder;
         private bool _profileCardCollapsed;
         private bool _templateCardCollapsed;
         private bool _elementCardCollapsed;
@@ -84,6 +85,30 @@ namespace MaterialLabelPrinter.App
         public MainWindow()
         {
             InitializeComponent();
+            RestoreWindowSize();
+            FieldDataTypeColumn.ItemsSource = new[]
+            {
+                new SelectOption("文本", "Text"),
+                new SelectOption("数值", "Number"),
+                new SelectOption("日期", "Date")
+            };
+            FieldScopeColumn.ItemsSource = new[]
+            {
+                new SelectOption("订单头", "Header"),
+                new SelectOption("明细", "Detail")
+            };
+            HorizontalTextAlignmentCombo.ItemsSource = new[]
+            {
+                new SelectOption("默认/左对齐", TemplateHorizontalTextAlignment.Left),
+                new SelectOption("居中", TemplateHorizontalTextAlignment.Center),
+                new SelectOption("右对齐", TemplateHorizontalTextAlignment.Right)
+            };
+            VerticalTextAlignmentCombo.ItemsSource = new[]
+            {
+                new SelectOption("默认/顶端", TemplateVerticalTextAlignment.Top),
+                new SelectOption("居中", TemplateVerticalTextAlignment.Center),
+                new SelectOption("底端", TemplateVerticalTextAlignment.Bottom)
+            };
             Title = $"物料标签打印 - Debug {File.GetLastWriteTime(System.Reflection.Assembly.GetExecutingAssembly().Location):yyyy-MM-dd HH:mm}";
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             _gridColumnBuilder = new DynamicGridColumnBuilder(
@@ -107,6 +132,24 @@ namespace MaterialLabelPrinter.App
             ApplySettingsCardLayout();
             ApplyGridTextTrimmingStyles();
             SyncNavigationSelection();
+        }
+
+        private void RestoreWindowSize()
+        {
+            Width = _settingsService.WindowWidth;
+            Height = _settingsService.WindowHeight;
+        }
+
+        private sealed class SelectOption
+        {
+            public SelectOption(string display, object value)
+            {
+                Display = display;
+                Value = value;
+            }
+
+            public string Display { get; }
+            public object Value { get; }
         }
 
         private void LoadInitialData()
@@ -223,11 +266,13 @@ namespace MaterialLabelPrinter.App
             if (!TryGetSelectedElementForContentEdit(out var element)) return;
             if (ContentPartsGrid.SelectedItem is not TemplateContentPart selected) return;
             EnsureContentPartsLoaded(element);
+            CommitCurrentContentPartEdit();
             var index = _currentContentParts.IndexOf(selected);
             var next = index + delta;
             if (index < 0 || next < 0 || next >= _currentContentParts.Count) return;
             _currentContentParts.Move(index, next);
             SaveCurrentContentParts();
+            ContentPartsGrid.Items.Refresh();
             ContentPartsGrid.SelectedItem = selected;
             _selectedContentPart = selected;
             RefreshRowNumbers(ContentPartsGrid);

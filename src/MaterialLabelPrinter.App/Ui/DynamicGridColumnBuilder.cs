@@ -29,7 +29,19 @@ namespace MaterialLabelPrinter.App.Ui
                     Path = new PropertyPath("Header")
                 },
                 isReadOnly: true,
-                minWidth: 44));
+                minWidth: 44,
+                key: "__row_number"));
+
+            grid.Columns.Add(CreateTextColumn(
+                "包装量",
+                new Binding("包装量")
+                {
+                    Mode = BindingMode.TwoWay,
+                    UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+                },
+                isReadOnly: false,
+                minWidth: 80,
+                key: "包装量"));
 
             foreach (var field in profile.Fields.OrderBy(x => x.SortOrder))
             {
@@ -47,20 +59,13 @@ namespace MaterialLabelPrinter.App.Ui
                     },
                     isReadOnly: false,
                     minWidth: 72,
-                    maxWidth: 360));
+                    maxWidth: 360,
+                    key: field.Key));
             }
 
             grid.Columns.Add(CreateTextColumn(
-                "包装量",
-                new Binding("包装量")
-                {
-                    Mode = BindingMode.TwoWay,
-                    UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
-                },
-                isReadOnly: false,
-                minWidth: 80));
-            grid.Columns.Add(CreateTextColumn("打印张数", new Binding("打印张数"), isReadOnly: true, minWidth: 80));
-            grid.Columns.Add(CreateTextColumn("拆分数量", new Binding("拆分数量"), isReadOnly: true, minWidth: 120));
+                "打印张数", new Binding("打印张数"), isReadOnly: true, minWidth: 80, key: "打印张数"));
+            grid.Columns.Add(CreateTextColumn("拆分数量", new Binding("拆分数量"), isReadOnly: true, minWidth: 120, key: "拆分数量"));
         }
 
         public void ApplyTextStyles(IEnumerable<DataGrid> grids)
@@ -80,7 +85,7 @@ namespace MaterialLabelPrinter.App.Ui
             }
         }
 
-        private DataGridTextColumn CreateTextColumn(string header, BindingBase binding, bool isReadOnly, double minWidth, double? maxWidth = null)
+        private DataGridTextColumn CreateTextColumn(string header, BindingBase binding, bool isReadOnly, double minWidth, double? maxWidth = null, string? key = null)
         {
             var column = new DataGridTextColumn
             {
@@ -90,6 +95,8 @@ namespace MaterialLabelPrinter.App.Ui
                 Width = DataGridLength.Auto,
                 MinWidth = minWidth,
                 CanUserResize = true,
+                CanUserReorder = key != "__row_number",
+                SortMemberPath = key ?? header,
                 ElementStyle = _cellStyle,
                 EditingElementStyle = _editingStyle
             };
