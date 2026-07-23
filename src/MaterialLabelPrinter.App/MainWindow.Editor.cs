@@ -28,12 +28,29 @@ namespace MaterialLabelPrinter.App
             _canvasElements.Clear();
             if (_currentTemplate == null) return;
 
+            ReflowCurrentTemplate();
+
             foreach (var element in _currentTemplate.Elements)
             {
                 var control = CreateElementControl(element);
                 AddCanvasElement(control, element);
             }
             HighlightSelectedElement();
+        }
+
+        private void ReflowCurrentTemplate()
+        {
+            if (_currentTemplate == null || _reflowingTemplateLayout) return;
+
+            _reflowingTemplateLayout = true;
+            try
+            {
+                TemplateLayoutService.Reflow(_currentTemplate, GetEditorPreviewRow());
+            }
+            finally
+            {
+                _reflowingTemplateLayout = false;
+            }
         }
 
         private FrameworkElement CreateElementControl(TemplateElement element)
@@ -394,6 +411,8 @@ namespace MaterialLabelPrinter.App
             ClearGuides();
             if (_selectedElement != null)
             {
+                ReflowCurrentTemplate();
+                RefreshAllEditorElementLayouts();
                 SyncSelectedElementUi(_selectedElement);
                 UpdateSelectionAdornerPosition();
             }
@@ -490,6 +509,8 @@ namespace MaterialLabelPrinter.App
                 {
                     ApplyElementLayout(resizedElement, _selectedElement, refreshContent: true);
                 }
+                ReflowCurrentTemplate();
+                RefreshAllEditorElementLayouts();
                 SyncSelectedElementUi(_selectedElement);
                 UpdateSelectionAdornerPosition();
             }
@@ -665,12 +686,26 @@ namespace MaterialLabelPrinter.App
                 return;
             }
 
-            control.Width = _selectedElement.Width;
-            control.Height = _selectedElement.Height;
-            Canvas.SetLeft(control, _selectedElement.X);
-            Canvas.SetTop(control, _selectedElement.Y);
-            ApplyElementContent(control, _selectedElement, GetEditorPreviewRow());
+            ReflowCurrentTemplate();
+            RefreshAllEditorElementLayouts();
+            SyncSelectedElementGeometryUi(_selectedElement);
             HighlightSelectedElement();
+        }
+
+        private void SyncSelectedElementGeometryUi(TemplateElement model)
+        {
+            BeginUiUpdate();
+            try
+            {
+                ElementXBox.Text = model.X.ToString("0.##", CultureInfo.InvariantCulture);
+                ElementYBox.Text = model.Y.ToString("0.##", CultureInfo.InvariantCulture);
+                ElementWidthBox.Text = model.Width.ToString("0.##", CultureInfo.InvariantCulture);
+                ElementHeightBox.Text = model.Height.ToString("0.##", CultureInfo.InvariantCulture);
+            }
+            finally
+            {
+                EndUiUpdate();
+            }
         }
 
         private void ClearElementPropertyUi()
@@ -853,7 +888,7 @@ namespace MaterialLabelPrinter.App
             var value = TemplateContentRenderer.Render(element, row);
             if (control is Border border && border.Child is TextBlock textBlock)
             {
-                ApplyTextBlockContent(textBlock, element, row, 1.0);
+                TemplateLayoutService.ApplyTextBlockContent(textBlock, element, row, 1.0);
                 return;
             }
 
@@ -861,39 +896,6 @@ namespace MaterialLabelPrinter.App
             {
                 var format = element.ElementType == TemplateElementType.QrCode ? BarcodeFormat.QR_CODE : BarcodeFormat.CODE_128;
                 image.Source = BarcodeService.Generate(value, format, (int)element.Width, (int)element.Height);
-            }
-        }
-
-        private static void ApplyTextBlockContent(TextBlock textBlock, TemplateElement element, DynamicOrderRow? row, double fontScale)
-        {
-            textBlock.TextAlignment = TemplateTextAlignment.ToTextAlignment(element.HorizontalTextAlignment);
-            textBlock.VerticalAlignment = TemplateTextAlignment.ToVerticalAlignment(element.VerticalTextAlignment);
-            textBlock.HorizontalAlignment = HorizontalAlignment.Stretch;
-            textBlock.Inlines.Clear();
-            textBlock.Text = "";
-            if (element.UseGlobalFontStyle)
-            {
-                textBlock.FontFamily = new FontFamily(element.FontFamily);
-                textBlock.FontSize = element.FontSize * fontScale;
-                textBlock.FontWeight = element.IsBold ? FontWeights.Bold : FontWeights.Normal;
-                textBlock.FontStyle = element.IsItalic ? FontStyles.Italic : FontStyles.Normal;
-                textBlock.Foreground = SafeBrush(element.Foreground);
-                textBlock.Text = TemplateContentRenderer.Render(element, row);
-                return;
-            }
-
-            foreach (var renderedPart in TemplateContentRenderer.RenderParts(element, row))
-            {
-                var part = renderedPart.Source;
-                var run = new Run(renderedPart.Text ?? "")
-                {
-                    FontFamily = new FontFamily(!string.IsNullOrWhiteSpace(part.FontFamily) ? part.FontFamily : element.FontFamily),
-                    FontSize = (part.FontSize > 0 ? part.FontSize : element.FontSize) * fontScale,
-                    FontWeight = (part.IsBold ?? element.IsBold) ? FontWeights.Bold : FontWeights.Normal,
-                    FontStyle = (part.IsItalic ?? element.IsItalic) ? FontStyles.Italic : FontStyles.Normal,
-                    Foreground = SafeBrush(!string.IsNullOrWhiteSpace(part.Foreground) ? part.Foreground : element.Foreground)
-                };
-                textBlock.Inlines.Add(run);
             }
         }
 
@@ -1097,16 +1099,5 @@ namespace MaterialLabelPrinter.App
             return string.IsNullOrWhiteSpace(value) ? "#111827" : value.Trim();
         }
 
-        private static Brush SafeBrush(string? color)
-        {
-            try
-            {
-                return (SolidColorBrush)new BrushConverter().ConvertFromString(NormalizeColor(color));
-            }
-            catch
-            {
-                return Brushes.Black;
-            }
-        }
     }
 }

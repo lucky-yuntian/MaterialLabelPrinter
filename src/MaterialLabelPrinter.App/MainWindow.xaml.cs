@@ -54,6 +54,7 @@ namespace MaterialLabelPrinter.App
         private int _updatingUiDepth;
         private bool _isDraggingElement;
         private bool _isResizingElement;
+        private bool _reflowingTemplateLayout;
         private bool _syncingProfileSelection;
         private bool _syncingTemplateSelection;
         private bool _syncingNavigation;

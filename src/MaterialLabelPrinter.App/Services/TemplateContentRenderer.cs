@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Web.Script.Serialization;
 using MaterialLabelPrinter.App.Models;
 
@@ -53,6 +55,58 @@ namespace MaterialLabelPrinter.App.Services
                     Source = part
                 })
                 .ToList();
+        }
+
+        internal static string AddLineBreakOpportunities(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return text ?? "";
+
+            var builder = new StringBuilder(text.Length + Math.Max(0, text.Length / 2));
+            for (var index = 0; index < text.Length;)
+            {
+                var characterLength = 1;
+                if (char.IsHighSurrogate(text[index])
+                    && index + 1 < text.Length
+                    && char.IsLowSurrogate(text[index + 1]))
+                {
+                    characterLength = 2;
+                }
+
+                builder.Append(text, index, characterLength);
+                var nextIndex = index + characterLength;
+                if (nextIndex < text.Length
+                    && IsBreakableCharacter(text[index])
+                    && IsBreakableCharacter(text[nextIndex]))
+                {
+                    builder.Append('\u200B');
+                }
+
+                index = nextIndex;
+            }
+
+            return builder.ToString();
+        }
+
+        internal static bool NeedsLineBreakOpportunity(string leftText, string rightText)
+        {
+            if (string.IsNullOrEmpty(leftText) || string.IsNullOrEmpty(rightText)) return false;
+
+            var leftIndex = leftText.Length - 1;
+            while (leftIndex >= 0 && leftText[leftIndex] == '\u200B')
+            {
+                leftIndex--;
+            }
+
+            var rightIndex = 0;
+            while (rightIndex < rightText.Length && rightText[rightIndex] == '\u200B')
+            {
+                rightIndex++;
+            }
+
+            return leftIndex >= 0
+                && rightIndex < rightText.Length
+                && IsBreakableCharacter(leftText[leftIndex])
+                && IsBreakableCharacter(rightText[rightIndex]);
         }
 
         public static List<TemplateContentPart> ParseParts(string json)
@@ -124,6 +178,11 @@ namespace MaterialLabelPrinter.App.Services
             }
 
             return part.Value ?? "";
+        }
+
+        private static bool IsBreakableCharacter(char value)
+        {
+            return value != '\u200B' && !char.IsWhiteSpace(value);
         }
     }
 }

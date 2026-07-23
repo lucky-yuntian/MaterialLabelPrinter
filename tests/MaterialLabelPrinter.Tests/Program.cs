@@ -1,4 +1,5 @@
 using System;
+using System.Data.SQLite;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -9,15 +10,281 @@ namespace MaterialLabelPrinter.Tests
 {
     internal static class Program
     {
+        [STAThread]
         private static int Main()
         {
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            try
+            {
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                RunCoreTests();
+                RunExcelSampleTests();
+                Console.WriteLine("All parser, packaging, layout, and printing checks passed.");
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine(ex.Message);
+                return 1;
+            }
+        }
 
+        private static void RunCoreTests()
+        {
+            var splitRow = new DynamicOrderRow();
+            splitRow["数量"] = "300";
+            splitRow.包装量 = 89;
+            var splitLabels = PackagingService.Split(splitRow);
+            AssertEqual(4, splitLabels.Count, "300/89 label count");
+            AssertEqual("89,89,89,33", splitRow.拆分数量, "300/89 split quantities");
+            AssertEqual("89,89,89,33", string.Join(",", splitLabels.Select(label => label.Quantity.ToString("0.##"))), "300/89 split labels");
+            var expectedQuantities = new[] { "89", "89", "89", "33" };
+            for (var index = 0; index < splitLabels.Count; index++)
+            {
+                var printRow = PrintService.CreatePrintRow(splitLabels[index]);
+                AssertEqual(expectedQuantities[index], printRow["数量"], "split print row quantity");
+                AssertEqual(expectedQuantities[index], printRow["本张数量"], "split print row per-label quantity");
+                AssertEqual("89", printRow["包装量"], "split print row package quantity");
+                AssertEqual("300", printRow["总数量"], "split print row total quantity");
+            }
+
+            var printTemplate = new LabelTemplate
+            {
+                PaperWidth = 420,
+                PaperHeight = 300,
+                PrintWidthMm = 70,
+                PrintHeightMm = 60
+            };
+            var document = PrintService.BuildDocument(printTemplate, splitLabels);
+            AssertEqual(4, document.Pages.Count, "print document page count");
+
+            var layoutRow = new DynamicOrderRow();
+            var visibleSpec = "WIC202-504/\u00f816.5*50.75*41.5";
+            layoutRow["规格型号"] = visibleSpec;
+            var specElement = new TemplateElement
+            {
+                ElementType = TemplateElementType.Text,
+                X = 10,
+                Y = 100,
+                Width = 260,
+                Height = 100,
+                BoundField = "规格型号",
+                FormatText = "规格型号：{字段}",
+                FontFamily = "Microsoft YaHei UI",
+                FontSize = 16,
+                UseGlobalFontStyle = true
+            };
+            var followingElement = new TemplateElement
+            {
+                ElementType = TemplateElementType.Text,
+                X = 10,
+                Y = 220,
+                Width = 120,
+                Height = 24,
+                FixedText = "数量：100"
+            };
+            var independentQr = new TemplateElement
+            {
+                ElementType = TemplateElementType.QrCode,
+                X = 300,
+                Y = 220,
+                Width = 80,
+                Height = 80
+            };
+            var layoutTemplate = new LabelTemplate { PaperWidth = 420, PaperHeight = 300 };
+            layoutTemplate.Elements.Add(specElement);
+            layoutTemplate.Elements.Add(followingElement);
+            layoutTemplate.Elements.Add(independentQr);
+            var originalHeight = specElement.Height;
+            var originalFollowingY = followingElement.Y;
+            var originalQrY = independentQr.Y;
+            var layoutText = TemplateContentRenderer.AddLineBreakOpportunities("规格型号：" + visibleSpec);
+            Assert(layoutText.Contains("\u200B"), "spec text has character break opportunities");
+            AssertEqual("规格型号：" + visibleSpec, layoutText.Replace("\u200B", ""), "break opportunities are invisible");
+            var measuredHeight = TemplateLayoutService.MeasureTextHeight(specElement, layoutRow);
+            Assert(measuredHeight > TemplateLayoutService.MinimumElementSize, "text height follows measured lines");
+
+            TemplateLayoutService.Reflow(layoutTemplate, layoutRow);
+
+            Assert(specElement.Height < originalHeight, "text element height shrinks");
+            Assert(specElement.Height >= measuredHeight - 0.01, "text element is not clipped");
+            Assert(followingElement.Y < originalFollowingY, "following overlapping element moves up");
+            AssertEqual(originalQrY, independentQr.Y, "independent qr position");
+            Assert(followingElement.Y >= specElement.Y + specElement.Height + TemplateLayoutService.ElementGap - 0.01, "layout gap");
+
+            RunContentPartTests();
+            RunTemplateMigrationTests();
+        }
+
+        private static void RunTemplateMigrationTests()
+        {
+            var legacyElement = new TemplateElement
+            {
+                ElementType = TemplateElementType.Text,
+                BoundField = "包装量",
+                ContentPartsJson = CreateLegacyQuantityPartsJson()
+            };
+
+            Assert(TemplateDataMigrationService.TryMigrateLegacyQuantityBinding(legacyElement), "legacy quantity template migration");
+            var migratedParts = TemplateContentRenderer.ParseParts(legacyElement.ContentPartsJson)
+                .OrderBy(part => part.SortOrder)
+                .ToList();
+            AssertEqual("本张数量", legacyElement.BoundField, "migrated bound field");
+            AssertEqual("本张数量", migratedParts[1].Value, "migrated per-label field");
+            Assert(!TemplateDataMigrationService.TryMigrateLegacyQuantityBinding(legacyElement), "migration is idempotent");
+
+            var ordinaryPackageElement = new TemplateElement
+            {
+                ElementType = TemplateElementType.Text,
+                BoundField = "包装量",
+                ContentPartsJson = TemplateContentRenderer.SerializeParts(new[]
+                {
+                    new TemplateContentPart
+                    {
+                        PartType = TemplateContentPartType.FixedText,
+                        Value = "包装量：",
+                        SortOrder = 0
+                    },
+                    new TemplateContentPart
+                    {
+                        PartType = TemplateContentPartType.Field,
+                        Value = "包装量",
+                        SortOrder = 1
+                    }
+                })
+            };
+            Assert(!TemplateDataMigrationService.TryMigrateLegacyQuantityBinding(ordinaryPackageElement), "ordinary package field is unchanged");
+            AssertEqual("包装量", TemplateContentRenderer.ParseParts(ordinaryPackageElement.ContentPartsJson)[1].Value, "ordinary package binding");
+
+            RunDatabaseMigrationTest();
+        }
+
+        private static string CreateLegacyQuantityPartsJson()
+        {
+            return TemplateContentRenderer.SerializeParts(new[]
+            {
+                new TemplateContentPart
+                {
+                    PartType = TemplateContentPartType.FixedText,
+                    Value = "数量：",
+                    SortOrder = 0
+                },
+                new TemplateContentPart
+                {
+                    PartType = TemplateContentPartType.Field,
+                    Value = "包装量",
+                    SortOrder = 1
+                },
+                new TemplateContentPart
+                {
+                    PartType = TemplateContentPartType.FixedText,
+                    Value = " / ",
+                    SortOrder = 2
+                },
+                new TemplateContentPart
+                {
+                    PartType = TemplateContentPartType.Field,
+                    Value = "总数量",
+                    SortOrder = 3
+                }
+            });
+        }
+
+        private static void RunDatabaseMigrationTest()
+        {
+            var originalDatabasePath = Environment.GetEnvironmentVariable("MATERIAL_LABEL_DB_PATH");
+            var testDirectory = Path.Combine(Path.GetTempPath(), "MaterialLabelPrinter.Tests");
+            Directory.CreateDirectory(testDirectory);
+            var testDatabasePath = Path.Combine(testDirectory, "migration-" + Guid.NewGuid().ToString("N") + ".db");
+            try
+            {
+                Environment.SetEnvironmentVariable("MATERIAL_LABEL_DB_PATH", testDatabasePath);
+                DatabaseService.Initialize();
+
+                using (var connection = new SQLiteConnection(DatabaseService.ConnectionString))
+                {
+                    connection.Open();
+                    using var transaction = connection.BeginTransaction();
+                    using (var templateCommand = new SQLiteCommand(@"
+INSERT INTO LabelTemplates
+(Name, IsDefault, PaperWidth, PaperHeight, CreatedAt, UpdatedAt)
+VALUES (@Name, 0, 420, 300, @CreatedAt, @UpdatedAt);
+SELECT last_insert_rowid();", connection, transaction))
+                    {
+                        templateCommand.Parameters.AddWithValue("@Name", "migration-test");
+                        templateCommand.Parameters.AddWithValue("@CreatedAt", "now");
+                        templateCommand.Parameters.AddWithValue("@UpdatedAt", "now");
+                        var templateId = Convert.ToInt64(templateCommand.ExecuteScalar());
+                        InsertTemplateElement(connection, transaction, templateId, CreateLegacyQuantityPartsJson(), "包装量");
+                        InsertTemplateElement(
+                            connection,
+                            transaction,
+                            templateId,
+                            TemplateContentRenderer.SerializeParts(new[]
+                            {
+                                new TemplateContentPart
+                                {
+                                    PartType = TemplateContentPartType.Field,
+                                    Value = "包装量",
+                                    SortOrder = 0
+                                }
+                            }),
+                            "包装量");
+                    }
+
+                    transaction.Commit();
+                }
+
+                DatabaseService.Initialize();
+                AssertDatabaseMigrationResult(testDatabasePath);
+                DatabaseService.Initialize();
+                AssertDatabaseMigrationResult(testDatabasePath);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("MATERIAL_LABEL_DB_PATH", originalDatabasePath);
+                if (File.Exists(testDatabasePath))
+                {
+                    File.Delete(testDatabasePath);
+                }
+            }
+        }
+
+        private static void InsertTemplateElement(SQLiteConnection connection, SQLiteTransaction transaction, long templateId, string contentPartsJson, string boundField)
+        {
+            using var elementCommand = new SQLiteCommand(@"
+INSERT INTO TemplateElements
+(TemplateId, ElementType, X, Y, Width, Height, FixedText, BoundField, FormatText, ContentPartsJson, UseGlobalFontStyle, FontSize, FontFamily, IsBold, IsItalic, Foreground, BarcodeFormat)
+VALUES (@TemplateId, 'Text', 0, 0, 200, 40, '', @BoundField, '', @ContentPartsJson, 1, 14, 'Microsoft YaHei UI', 0, 0, '#111827', 'CODE_128');", connection, transaction);
+            elementCommand.Parameters.AddWithValue("@TemplateId", templateId);
+            elementCommand.Parameters.AddWithValue("@BoundField", boundField);
+            elementCommand.Parameters.AddWithValue("@ContentPartsJson", contentPartsJson);
+            elementCommand.ExecuteNonQuery();
+        }
+
+        private static void AssertDatabaseMigrationResult(string databasePath)
+        {
+            using var connection = new SQLiteConnection("Data Source=" + databasePath + ";Version=3;");
+            connection.Open();
+            using var query = new SQLiteCommand(@"
+SELECT BoundField, ContentPartsJson
+FROM TemplateElements
+ORDER BY Id;", connection);
+            using var reader = query.ExecuteReader();
+            Assert(reader.Read(), "migrated template row exists");
+            AssertEqual("本张数量", Convert.ToString(reader["BoundField"]), "database migrated bound field");
+            AssertEqual("本张数量", TemplateContentRenderer.ParseParts(Convert.ToString(reader["ContentPartsJson"]) ?? "")[1].Value, "database migrated content part");
+            Assert(reader.Read(), "ordinary template row exists");
+            AssertEqual("包装量", Convert.ToString(reader["BoundField"]), "database ordinary bound field");
+            Assert(!reader.Read(), "database migration row count");
+        }
+
+        private static void RunExcelSampleTests()
+        {
             var sample = Directory.GetFiles(@"D:\demo", "*_1.XLS").FirstOrDefault();
             if (sample == null)
             {
-                Console.Error.WriteLine("Sample Excel not found.");
-                return 1;
+                Console.WriteLine("Sample Excel not found; parser sample checks skipped.");
+                return;
             }
 
             var profile = new FieldProfileService().GetDefaultProfile();
@@ -38,7 +305,10 @@ namespace MaterialLabelPrinter.Tests
             var printRow = PrintService.CreatePrintRow(labels[0]);
             AssertEqual("300", printRow["数量"], "print row split quantity");
             AssertEqual("1000", printRow["总数量"], "print row total quantity");
+        }
 
+        private static void RunContentPartTests()
+        {
             var invalidRow = new DynamicOrderRow();
             invalidRow["数量"] = "1000";
             invalidRow.包装量 = 0;
@@ -58,9 +328,6 @@ namespace MaterialLabelPrinter.Tests
             AssertEqual(2, reloadedParts[2].SortOrder, "content part third sort order");
             var orderedElement = new TemplateElement { ContentPartsJson = partsJson };
             AssertEqual("ABC", TemplateContentRenderer.Render(orderedElement, null), "content part render order");
-
-            Console.WriteLine("All parser and packaging checks passed.");
-            return 0;
         }
 
         private static void Assert(bool condition, string name)

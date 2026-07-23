@@ -256,6 +256,7 @@ namespace MaterialLabelPrinter.App
 
         private void CalculateButton_Click(object sender, RoutedEventArgs e)
         {
+            CommitRowsGridEdit();
             RebuildLabels();
             SyncLabelGrid();
             StatusText.Text = "已完成包装拆分。";
@@ -278,12 +279,15 @@ namespace MaterialLabelPrinter.App
         {
             PrintPreviewCanvas.Children.Clear();
             if (_currentTemplate == null || _currentDocument.Rows.Count == 0) return;
-            PrintPreviewCanvas.Width = _currentTemplate.PaperWidth;
-            PrintPreviewCanvas.Height = _currentTemplate.PaperHeight;
             var row = GetPreviewPrintRow();
             if (row == null) return;
 
-            foreach (var element in _currentTemplate.Elements)
+            var previewTemplate = TemplateService.Clone(_currentTemplate);
+            TemplateLayoutService.Reflow(previewTemplate, row);
+            PrintPreviewCanvas.Width = previewTemplate.PaperWidth;
+            PrintPreviewCanvas.Height = previewTemplate.PaperHeight;
+
+            foreach (var element in previewTemplate.Elements)
             {
                 var control = CreatePreviewElementControl(element, row);
                 PrintPreviewCanvas.Children.Add(control);
@@ -323,7 +327,9 @@ namespace MaterialLabelPrinter.App
                 return;
             }
 
+            CommitRowsGridEdit();
             var labels = RebuildLabels();
+            SyncLabelGrid();
             if (labels.Count == 0)
             {
                 MessageBox.Show("没有可打印的拆分标签。请先导入数据，并为需要打印的行填写有效包装量。", "物料标签打印");
@@ -334,6 +340,12 @@ namespace MaterialLabelPrinter.App
             new PrintService().Print(_currentTemplate, labels);
         }
 
+        private void CommitRowsGridEdit()
+        {
+            RowsGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            RowsGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        }
+
         private void RowsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
         {
             Dispatcher.BeginInvoke(new Action(() =>
@@ -342,6 +354,8 @@ namespace MaterialLabelPrinter.App
                 {
                     PackagingService.Split(row);
                 }
+                RebuildLabels();
+                SyncLabelGrid();
                 PreviewCurrentLabel();
             }));
         }

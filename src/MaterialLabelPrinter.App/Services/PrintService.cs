@@ -54,6 +54,15 @@ namespace MaterialLabelPrinter.App.Services
             dialog.PrintTicket.PageMediaSize = new PageMediaSize(pageWidth, pageHeight);
             if (dialog.ShowDialog() != true) return;
 
+            var document = BuildDocument(template, labelList);
+            dialog.PrintDocument(document.DocumentPaginator, "物料标签打印");
+        }
+
+        internal static FixedDocument BuildDocument(LabelTemplate template, IEnumerable<DynamicPrintLabel> labels)
+        {
+            var labelList = labels.ToList();
+            var pageWidth = MmToDip(template.PrintWidthMm <= 0 ? 100 : template.PrintWidthMm);
+            var pageHeight = MmToDip(template.PrintHeightMm <= 0 ? 70 : template.PrintHeightMm);
             var document = new FixedDocument();
             document.DocumentPaginator.PageSize = new Size(pageWidth, pageHeight);
             foreach (var label in labelList)
@@ -65,18 +74,23 @@ namespace MaterialLabelPrinter.App.Services
                     Background = Brushes.White
                 };
                 page.Children.Add(CreateLabelVisual(template, label, pageWidth, pageHeight));
+                page.Measure(new Size(pageWidth, pageHeight));
+                page.Arrange(new Rect(0, 0, pageWidth, pageHeight));
+                page.UpdateLayout();
 
                 var content = new PageContent();
                 ((System.Windows.Markup.IAddChild)content).AddChild(page);
                 document.Pages.Add(content);
             }
 
-            dialog.PrintDocument(document.DocumentPaginator, "物料标签打印");
+            return document;
         }
 
         private static Canvas CreateLabelVisual(LabelTemplate template, DynamicPrintLabel label, double pageWidth, double pageHeight)
         {
             var row = CreatePrintRow(label);
+            var layoutTemplate = TemplateService.Clone(template);
+            TemplateLayoutService.Reflow(layoutTemplate, row);
             var canvas = new Canvas
             {
                 Width = pageWidth,
@@ -84,10 +98,10 @@ namespace MaterialLabelPrinter.App.Services
                 Background = Brushes.White,
                 ClipToBounds = true
             };
-            var scaleX = pageWidth / template.PaperWidth;
-            var scaleY = pageHeight / template.PaperHeight;
+            var scaleX = pageWidth / Math.Max(1, layoutTemplate.PaperWidth);
+            var scaleY = pageHeight / Math.Max(1, layoutTemplate.PaperHeight);
 
-            foreach (var element in template.Elements)
+            foreach (var element in layoutTemplate.Elements)
             {
                 var control = CreateElementControl(element, row, scaleX, scaleY);
                 canvas.Children.Add(control);
@@ -111,7 +125,7 @@ namespace MaterialLabelPrinter.App.Services
                     VerticalAlignment = TemplateTextAlignment.ToVerticalAlignment(element.VerticalTextAlignment),
                     TextAlignment = TemplateTextAlignment.ToTextAlignment(element.HorizontalTextAlignment)
                 };
-                ApplyTextBlockContent(textBlock, element, row, Math.Min(scaleX, scaleY));
+                TemplateLayoutService.ApplyTextBlockContent(textBlock, element, row, Math.Min(scaleX, scaleY));
                 return new Border
                 {
                     Width = width,
@@ -130,38 +144,6 @@ namespace MaterialLabelPrinter.App.Services
                 Stretch = Stretch.Uniform,
                 Source = BarcodeService.Generate(value, format, (int)Math.Max(1, width), (int)Math.Max(1, height))
             };
-        }
-
-        private static void ApplyTextBlockContent(TextBlock textBlock, TemplateElement element, DynamicOrderRow row, double fontScale)
-        {
-            textBlock.TextAlignment = TemplateTextAlignment.ToTextAlignment(element.HorizontalTextAlignment);
-            textBlock.VerticalAlignment = TemplateTextAlignment.ToVerticalAlignment(element.VerticalTextAlignment);
-            textBlock.HorizontalAlignment = HorizontalAlignment.Stretch;
-            textBlock.Inlines.Clear();
-            textBlock.Text = "";
-            if (element.UseGlobalFontStyle)
-            {
-                textBlock.FontFamily = new FontFamily(element.FontFamily);
-                textBlock.FontSize = element.FontSize * fontScale;
-                textBlock.FontWeight = element.IsBold ? FontWeights.Bold : FontWeights.Normal;
-                textBlock.FontStyle = element.IsItalic ? FontStyles.Italic : FontStyles.Normal;
-                textBlock.Foreground = SafeBrush(element.Foreground);
-                textBlock.Text = TemplateContentRenderer.Render(element, row);
-                return;
-            }
-
-            foreach (var renderedPart in TemplateContentRenderer.RenderParts(element, row))
-            {
-                var part = renderedPart.Source;
-                textBlock.Inlines.Add(new Run(renderedPart.Text ?? "")
-                {
-                    FontFamily = new FontFamily(!string.IsNullOrWhiteSpace(part.FontFamily) ? part.FontFamily : element.FontFamily),
-                    FontSize = (part.FontSize > 0 ? part.FontSize : element.FontSize) * fontScale,
-                    FontWeight = (part.IsBold ?? element.IsBold) ? FontWeights.Bold : FontWeights.Normal,
-                    FontStyle = (part.IsItalic ?? element.IsItalic) ? FontStyles.Italic : FontStyles.Normal,
-                    Foreground = SafeBrush(!string.IsNullOrWhiteSpace(part.Foreground) ? part.Foreground : element.Foreground)
-                });
-            }
         }
 
         public static DynamicOrderRow CreatePrintRow(DynamicPrintLabel label)
@@ -183,19 +165,6 @@ namespace MaterialLabelPrinter.App.Services
         }
 
         private static double MmToDip(double value) => value * DipsPerMm;
-
-        private static Brush SafeBrush(string? color)
-        {
-            try
-            {
-                var normalized = string.IsNullOrWhiteSpace(color) ? "#111827" : color!.Trim();
-                return new BrushConverter().ConvertFromString(normalized) as SolidColorBrush ?? Brushes.Black;
-            }
-            catch
-            {
-                return Brushes.Black;
-            }
-        }
 
         private sealed class RectanglePreview : FrameworkElement
         {

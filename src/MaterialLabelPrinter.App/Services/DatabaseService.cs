@@ -131,6 +131,12 @@ CREATE TABLE IF NOT EXISTS OrderRows (
             EnsureColumn(connection, "TemplateElements", "HorizontalTextAlignment", "TEXT NOT NULL DEFAULT 'Left'");
             EnsureColumn(connection, "TemplateElements", "VerticalTextAlignment", "TEXT NOT NULL DEFAULT 'Top'");
             EnsureColumn(connection, "FieldDefinitions", "FieldScope", "TEXT NOT NULL DEFAULT 'Detail'");
+
+            using (var transaction = connection.BeginTransaction())
+            {
+                TemplateDataMigrationService.MigrateLegacyQuantityBindings(connection, transaction);
+                transaction.Commit();
+            }
         }
 
         private static void Execute(SQLiteConnection connection, string sql)
