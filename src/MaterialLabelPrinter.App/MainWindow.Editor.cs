@@ -28,29 +28,12 @@ namespace MaterialLabelPrinter.App
             _canvasElements.Clear();
             if (_currentTemplate == null) return;
 
-            ReflowCurrentTemplate();
-
             foreach (var element in _currentTemplate.Elements)
             {
                 var control = CreateElementControl(element);
                 AddCanvasElement(control, element);
             }
             HighlightSelectedElement();
-        }
-
-        private void ReflowCurrentTemplate()
-        {
-            if (_currentTemplate == null || _reflowingTemplateLayout) return;
-
-            _reflowingTemplateLayout = true;
-            try
-            {
-                TemplateLayoutService.Reflow(_currentTemplate, GetEditorPreviewRow());
-            }
-            finally
-            {
-                _reflowingTemplateLayout = false;
-            }
         }
 
         private FrameworkElement CreateElementControl(TemplateElement element)
@@ -92,9 +75,83 @@ namespace MaterialLabelPrinter.App
             control.MouseLeftButtonDown += Element_MouseLeftButtonDown;
             control.MouseMove += Element_MouseMove;
             control.MouseLeftButtonUp += Element_MouseLeftButtonUp;
+            control.LostMouseCapture += Element_LostMouseCapture;
             control.MouseRightButtonDown += Element_MouseRightButtonDown;
             ApplyElementContent(control, element, GetEditorPreviewRow());
             return control;
+        }
+
+        private void EditorSurface_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (IsEditorInteractiveSource(e.OriginalSource as DependencyObject)) return;
+
+            ClearSelectedElement();
+            e.Handled = true;
+        }
+
+        private static bool IsEditorInteractiveSource(DependencyObject? source)
+        {
+            var current = source;
+            while (current != null)
+            {
+                if (current is Thumb)
+                {
+                    return true;
+                }
+
+                if (current is FrameworkElement element && element.Tag is TemplateElement)
+                {
+                    return true;
+                }
+
+                try
+                {
+                    if (current is ContentElement contentElement)
+                    {
+                        current = ContentOperations.GetParent(contentElement)
+                            ?? (contentElement as FrameworkContentElement)?.Parent;
+                    }
+                    else if (current is Visual)
+                    {
+                        current = VisualTreeHelper.GetParent(current);
+                    }
+                    else
+                    {
+                        current = null;
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+
+        private void ClearSelectedElement()
+        {
+            _selectedElement = null;
+            _resizeElement = null;
+            _resizeThumb = null;
+            _resizeDirection = "";
+            _isResizingElement = false;
+            CancelElementDrag();
+            HighlightSelectedElement();
+            ClearElementPropertyUi();
+        }
+
+        private void CancelElementDrag()
+        {
+            var dragElement = _dragElement;
+            _dragElement = null;
+            _isDraggingElement = false;
+            if (dragElement?.IsMouseCaptured == true)
+            {
+                dragElement.ReleaseMouseCapture();
+            }
+
+            ClearGuides();
         }
 
         private FrameworkElement CreatePreviewElementControl(TemplateElement element, DynamicOrderRow? row)
@@ -266,12 +323,10 @@ namespace MaterialLabelPrinter.App
             if (_currentTemplate == null || _selectedElement == null) return;
             _currentTemplate.Elements.Remove(_selectedElement);
             _selectedElement = null;
-            _dragElement = null;
+            CancelElementDrag();
             _resizeElement = null;
             _resizeThumb = null;
-            _isDraggingElement = false;
             _isResizingElement = false;
-            ClearGuides();
             RenderTemplateEditor();
             ClearElementPropertyUi();
         }
@@ -355,9 +410,7 @@ namespace MaterialLabelPrinter.App
                 SelectElement((TemplateElement)element.Tag);
                 return;
             }
-            _selectedElement = null;
-            HighlightSelectedElement();
-            ClearElementPropertyUi();
+            ClearSelectedElement();
         }
 
         private void Element_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -365,21 +418,41 @@ namespace MaterialLabelPrinter.App
             if (sender is not FrameworkElement element || element.Tag is not TemplateElement model) return;
             EditorCanvas.Focus();
             ClearGuides();
+
+            if (!ReferenceEquals(_selectedElement, model))
+            {
+                SelectElement(model);
+                e.Handled = true;
+                return;
+            }
+
             SelectElement(model);
             _dragElement = element;
             _dragStart = new Rect(model.X, model.Y, model.Width, model.Height);
             _dragStartMouse = e.GetPosition(EditorCanvas);
-            _isDraggingElement = true;
+            _isDraggingElement = false;
             element.CaptureMouse();
             e.Handled = true;
         }
 
         private void Element_MouseMove(object sender, MouseEventArgs e)
         {
-            if (_dragElement == null || !_isDraggingElement || e.LeftButton != MouseButtonState.Pressed) return;
+            if (_dragElement == null || e.LeftButton != MouseButtonState.Pressed) return;
             if (_dragElement.Tag is not TemplateElement element) return;
 
             var position = e.GetPosition(EditorCanvas);
+            if (!_isDraggingElement)
+            {
+                var pendingDeltaX = position.X - _dragStartMouse.X;
+                var pendingDeltaY = position.Y - _dragStartMouse.Y;
+                if (Math.Max(Math.Abs(pendingDeltaX), Math.Abs(pendingDeltaY)) < DragStartThreshold)
+                {
+                    return;
+                }
+
+                _isDraggingElement = true;
+            }
+
             var left = _dragStart.X + position.X - _dragStartMouse.X;
             var top = _dragStart.Y + position.Y - _dragStartMouse.Y;
             left = Math.Max(0, Math.Min(EditorCanvas.Width - element.Width, left));
@@ -397,26 +470,35 @@ namespace MaterialLabelPrinter.App
         private void Element_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
             if (_dragElement == null) return;
-            if (_dragElement.IsMouseCaptured)
+            var dragElement = _dragElement;
+            var wasDragging = _isDraggingElement;
+            if (dragElement.IsMouseCaptured)
             {
-                _dragElement.ReleaseMouseCapture();
+                dragElement.ReleaseMouseCapture();
             }
-            if (_dragElement.Tag is TemplateElement element)
+            if (wasDragging && dragElement.Tag is TemplateElement element)
             {
                 ClampElementBounds(element);
-                ApplyElementLayout(_dragElement, element, refreshContent: false);
+                ApplyElementLayout(dragElement, element, refreshContent: false);
             }
             _dragElement = null;
             _isDraggingElement = false;
             ClearGuides();
-            if (_selectedElement != null)
+            if (wasDragging && _selectedElement != null)
             {
-                ReflowCurrentTemplate();
                 RefreshAllEditorElementLayouts();
                 SyncSelectedElementUi(_selectedElement);
                 UpdateSelectionAdornerPosition();
             }
             e.Handled = true;
+        }
+
+        private void Element_LostMouseCapture(object sender, MouseEventArgs e)
+        {
+            if (!ReferenceEquals(_dragElement, sender)) return;
+            _dragElement = null;
+            _isDraggingElement = false;
+            ClearGuides();
         }
 
         private void Element_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
@@ -509,7 +591,6 @@ namespace MaterialLabelPrinter.App
                 {
                     ApplyElementLayout(resizedElement, _selectedElement, refreshContent: true);
                 }
-                ReflowCurrentTemplate();
                 RefreshAllEditorElementLayouts();
                 SyncSelectedElementUi(_selectedElement);
                 UpdateSelectionAdornerPosition();
@@ -686,7 +767,6 @@ namespace MaterialLabelPrinter.App
                 return;
             }
 
-            ReflowCurrentTemplate();
             RefreshAllEditorElementLayouts();
             SyncSelectedElementGeometryUi(_selectedElement);
             HighlightSelectedElement();
@@ -764,6 +844,8 @@ namespace MaterialLabelPrinter.App
 
         private void ClearGuides()
         {
+            _activeVerticalSnap = null;
+            _activeHorizontalSnap = null;
             if (VerticalGuide != null) VerticalGuide.Visibility = Visibility.Collapsed;
             if (HorizontalGuide != null) HorizontalGuide.Visibility = Visibility.Collapsed;
         }
@@ -841,7 +923,23 @@ namespace MaterialLabelPrinter.App
             }
         }
 
-        private static AxisSnap? FindAxisSnap(IEnumerable<double> candidates, double start, double size)
+        private static List<double> NormalizeGuideCandidates(IEnumerable<double> candidates)
+        {
+            var normalized = new List<double>();
+            foreach (var candidate in candidates
+                .Where(value => !double.IsNaN(value) && !double.IsInfinity(value))
+                .OrderBy(value => value))
+            {
+                if (normalized.Count == 0 || Math.Abs(candidate - normalized[normalized.Count - 1]) > 0.01)
+                {
+                    normalized.Add(candidate);
+                }
+            }
+
+            return normalized;
+        }
+
+        private static AxisSnap? FindAxisSnap(IEnumerable<double> candidates, double start, double size, double? activeGuide)
         {
             var points = new[]
             {
@@ -849,13 +947,29 @@ namespace MaterialLabelPrinter.App
                 new { Position = start + size / 2, Offset = size / 2 },
                 new { Position = start + size, Offset = size }
             };
-            var best = candidates.SelectMany(candidate => points.Select(point => new AxisSnap
+            var matches = candidates.SelectMany(candidate => points.Select(point => new AxisSnap
             {
                 Guide = candidate,
                 NewStart = candidate - point.Offset,
                 Distance = Math.Abs(candidate - point.Position)
-            })).OrderBy(x => x.Distance).FirstOrDefault();
-            return best != null && best.Distance <= 8 ? best : null;
+            })).ToList();
+
+            if (activeGuide.HasValue)
+            {
+                var active = matches
+                    .Where(match => Math.Abs(match.Guide - activeGuide.Value) <= 0.01)
+                    .OrderBy(match => match.Distance)
+                    .FirstOrDefault();
+                if (active != null && active.Distance <= GuideSnapReleaseTolerance)
+                {
+                    return active;
+                }
+            }
+
+            return matches
+                .OrderBy(match => match.Distance)
+                .ThenBy(match => match.Guide)
+                .FirstOrDefault(match => match.Distance <= GuideSnapEnterTolerance);
         }
 
         private sealed class AxisSnap

@@ -90,11 +90,9 @@ namespace MaterialLabelPrinter.Tests
                 Width = 80,
                 Height = 80
             };
-            var layoutTemplate = new LabelTemplate { PaperWidth = 420, PaperHeight = 300 };
-            layoutTemplate.Elements.Add(specElement);
-            layoutTemplate.Elements.Add(followingElement);
-            layoutTemplate.Elements.Add(independentQr);
             var originalHeight = specElement.Height;
+            var originalSpecX = specElement.X;
+            var originalSpecY = specElement.Y;
             var originalFollowingY = followingElement.Y;
             var originalQrY = independentQr.Y;
             var layoutText = TemplateContentRenderer.AddLineBreakOpportunities("规格型号：" + visibleSpec);
@@ -103,13 +101,15 @@ namespace MaterialLabelPrinter.Tests
             var measuredHeight = TemplateLayoutService.MeasureTextHeight(specElement, layoutRow);
             Assert(measuredHeight > TemplateLayoutService.MinimumElementSize, "text height follows measured lines");
 
-            TemplateLayoutService.Reflow(layoutTemplate, layoutRow);
-
-            Assert(specElement.Height < originalHeight, "text element height shrinks");
-            Assert(specElement.Height >= measuredHeight - 0.01, "text element is not clipped");
-            Assert(followingElement.Y < originalFollowingY, "following overlapping element moves up");
+            var shortRow = new DynamicOrderRow();
+            shortRow["规格型号"] = "短文本";
+            var shortMeasuredHeight = TemplateLayoutService.MeasureTextHeight(specElement, shortRow);
+            Assert(measuredHeight >= shortMeasuredHeight, "short text uses no more measured height");
+            AssertEqual(originalHeight, specElement.Height, "text element height stays fixed");
+            AssertEqual(originalSpecX, specElement.X, "text element x stays fixed");
+            AssertEqual(originalSpecY, specElement.Y, "text element y stays fixed");
+            AssertEqual(originalFollowingY, followingElement.Y, "following element y stays fixed");
             AssertEqual(originalQrY, independentQr.Y, "independent qr position");
-            Assert(followingElement.Y >= specElement.Y + specElement.Height + TemplateLayoutService.ElementGap - 0.01, "layout gap");
 
             RunContentPartTests();
             RunTemplateMigrationTests();

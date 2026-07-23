@@ -283,7 +283,6 @@ namespace MaterialLabelPrinter.App
             if (row == null) return;
 
             var previewTemplate = TemplateService.Clone(_currentTemplate);
-            TemplateLayoutService.Reflow(previewTemplate, row);
             PrintPreviewCanvas.Width = previewTemplate.PaperWidth;
             PrintPreviewCanvas.Height = previewTemplate.PaperHeight;
 

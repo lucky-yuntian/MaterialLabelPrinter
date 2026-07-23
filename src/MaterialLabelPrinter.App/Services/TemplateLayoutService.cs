@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -11,48 +10,6 @@ namespace MaterialLabelPrinter.App.Services
     internal static class TemplateLayoutService
     {
         internal const double MinimumElementSize = 12.0;
-        internal const double ElementGap = 4.0;
-
-        internal static void Reflow(LabelTemplate template, DynamicOrderRow? row)
-        {
-            if (template == null) return;
-
-            var textElements = template.Elements
-                .Where(element => element.ElementType == TemplateElementType.Text)
-                .OrderBy(element => element.Y)
-                .ThenBy(element => element.X)
-                .ToList();
-
-            foreach (var element in textElements)
-            {
-                var oldBottom = element.Y + element.Height;
-                var oldHeight = element.Height;
-                var measuredHeight = MeasureTextHeight(element, row);
-                var newHeight = Math.Max(MinimumElementSize, measuredHeight);
-                if (Math.Abs(newHeight - oldHeight) <= 0.01)
-                {
-                    continue;
-                }
-
-                element.Height = newHeight;
-                var heightDelta = newHeight - oldHeight;
-                foreach (var following in template.Elements)
-                {
-                    if (ReferenceEquals(following, element)
-                        || following.Y < oldBottom - 0.01
-                        || !HasHorizontalOverlap(element, following))
-                    {
-                        continue;
-                    }
-
-                    following.Y = Math.Max(
-                        following.Y + heightDelta,
-                        element.Y + element.Height + ElementGap);
-                }
-            }
-
-            ClampElements(template);
-        }
 
         internal static double MeasureTextHeight(TemplateElement element, DynamicOrderRow? row)
         {
@@ -125,25 +82,6 @@ namespace MaterialLabelPrinter.App.Services
                 {
                     previousText = visibleText;
                 }
-            }
-        }
-
-        private static bool HasHorizontalOverlap(TemplateElement first, TemplateElement second)
-        {
-            return first.X < second.X + second.Width - 0.01
-                && second.X < first.X + first.Width - 0.01;
-        }
-
-        private static void ClampElements(LabelTemplate template)
-        {
-            var paperWidth = Math.Max(MinimumElementSize, template.PaperWidth);
-            var paperHeight = Math.Max(MinimumElementSize, template.PaperHeight);
-            foreach (var element in template.Elements)
-            {
-                element.Width = Math.Max(MinimumElementSize, Math.Min(paperWidth, element.Width));
-                element.Height = Math.Max(MinimumElementSize, Math.Min(paperHeight, element.Height));
-                element.X = Math.Max(0, Math.Min(paperWidth - element.Width, element.X));
-                element.Y = Math.Max(0, Math.Min(paperHeight - element.Height, element.Y));
             }
         }
 

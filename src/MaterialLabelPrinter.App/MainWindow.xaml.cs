@@ -24,6 +24,9 @@ namespace MaterialLabelPrinter.App
     public partial class MainWindow : Window
     {
         private const double DipsPerMm = 96.0 / 25.4;
+        private const double DragStartThreshold = 5.0;
+        private const double GuideSnapEnterTolerance = 4.0;
+        private const double GuideSnapReleaseTolerance = 7.0;
 
         private readonly FieldProfileService _fieldProfileService = new FieldProfileService();
         private readonly TemplateService _templateService = new TemplateService();
@@ -54,11 +57,12 @@ namespace MaterialLabelPrinter.App
         private int _updatingUiDepth;
         private bool _isDraggingElement;
         private bool _isResizingElement;
-        private bool _reflowingTemplateLayout;
         private bool _syncingProfileSelection;
         private bool _syncingTemplateSelection;
         private bool _syncingNavigation;
         private bool _restoringRowsColumnOrder;
+        private AxisSnap? _activeVerticalSnap;
+        private AxisSnap? _activeHorizontalSnap;
         private bool _profileCardCollapsed;
         private bool _templateCardCollapsed;
         private bool _elementCardCollapsed;
@@ -197,39 +201,54 @@ namespace MaterialLabelPrinter.App
         private Point UpdateGuides(TemplateElement element, double left, double top)
         {
             var others = _currentTemplate?.Elements.Where(x => !ReferenceEquals(x, element)).ToList() ?? new List<TemplateElement>();
-            var verticalCandidates = new List<double> { 0, EditorCanvas.Width / 2, EditorCanvas.Width };
-            var horizontalCandidates = new List<double> { 0, EditorCanvas.Height / 2, EditorCanvas.Height };
-            foreach (var other in others)
+            var verticalCandidates = NormalizeGuideCandidates(new[]
             {
-                verticalCandidates.Add(other.X);
-                verticalCandidates.Add(other.X + other.Width / 2);
-                verticalCandidates.Add(other.X + other.Width);
-                horizontalCandidates.Add(other.Y);
-                horizontalCandidates.Add(other.Y + other.Height / 2);
-                horizontalCandidates.Add(other.Y + other.Height);
-            }
+                0.0,
+                EditorCanvas.Width / 2,
+                EditorCanvas.Width
+            }.Concat(others.SelectMany(other => new[]
+            {
+                other.X,
+                other.X + other.Width / 2,
+                other.X + other.Width
+            })));
+            var horizontalCandidates = NormalizeGuideCandidates(new[]
+            {
+                0.0,
+                EditorCanvas.Height / 2,
+                EditorCanvas.Height
+            }.Concat(others.SelectMany(other => new[]
+            {
+                other.Y,
+                other.Y + other.Height / 2,
+                other.Y + other.Height
+            })));
 
-            var verticalMatch = FindAxisSnap(verticalCandidates, left, element.Width);
+            var verticalMatch = FindAxisSnap(verticalCandidates, left, element.Width, _activeVerticalSnap?.Guide);
             if (verticalMatch != null)
             {
+                _activeVerticalSnap = verticalMatch;
                 Canvas.SetLeft(VerticalGuide, verticalMatch.Guide);
                 VerticalGuide.Visibility = Visibility.Visible;
                 left = verticalMatch.NewStart;
             }
             else
             {
+                _activeVerticalSnap = null;
                 VerticalGuide.Visibility = Visibility.Collapsed;
             }
 
-            var horizontalMatch = FindAxisSnap(horizontalCandidates, top, element.Height);
+            var horizontalMatch = FindAxisSnap(horizontalCandidates, top, element.Height, _activeHorizontalSnap?.Guide);
             if (horizontalMatch != null)
             {
+                _activeHorizontalSnap = horizontalMatch;
                 Canvas.SetTop(HorizontalGuide, horizontalMatch.Guide);
                 HorizontalGuide.Visibility = Visibility.Visible;
                 top = horizontalMatch.NewStart;
             }
             else
             {
+                _activeHorizontalSnap = null;
                 HorizontalGuide.Visibility = Visibility.Collapsed;
             }
 

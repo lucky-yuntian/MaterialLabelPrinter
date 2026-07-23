@@ -112,7 +112,6 @@ namespace MaterialLabelPrinter.App
             _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
             SyncTemplatePaperSize(_currentTemplate);
             ApplyTemplateCanvasSize(_currentTemplate);
-            ReflowCurrentTemplate();
             RefreshAllEditorElementLayouts();
             _currentTemplate.Elements.Clear();
             foreach (var element in EditorCanvas.Children.OfType<FrameworkElement>().Select(x => x.Tag).OfType<TemplateElement>())
@@ -135,7 +134,6 @@ namespace MaterialLabelPrinter.App
             _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
             SyncTemplatePaperSize(_currentTemplate);
             ApplyTemplateCanvasSize(_currentTemplate);
-            ReflowCurrentTemplate();
             RefreshAllEditorElementLayouts();
             var name = TemplateNameBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(name)) name = "副本模板";

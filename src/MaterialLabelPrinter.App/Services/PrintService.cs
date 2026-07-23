@@ -90,7 +90,6 @@ namespace MaterialLabelPrinter.App.Services
         {
             var row = CreatePrintRow(label);
             var layoutTemplate = TemplateService.Clone(template);
-            TemplateLayoutService.Reflow(layoutTemplate, row);
             var canvas = new Canvas
             {
                 Width = pageWidth,

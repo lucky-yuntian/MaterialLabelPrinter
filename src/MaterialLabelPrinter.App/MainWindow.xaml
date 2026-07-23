@@ -568,7 +568,9 @@
                                              VerticalAlignment="Center">
                                         <Grid x:Name="EditorSurface"
                                               Width="420"
-                                              Height="300">
+                                              Height="300"
+                                              Background="Transparent"
+                                              PreviewMouseLeftButtonDown="EditorSurface_PreviewMouseLeftButtonDown">
                                             <Canvas x:Name="EditorCanvas"
                                                     Width="420"
                                                     Height="300"
@@ -583,25 +585,36 @@
                                                     Height="300"
                                                     HorizontalAlignment="Center"
                                                     VerticalAlignment="Top"
-                                                    Background="{x:Null}" />
+                                                    Background="{x:Null}"
+                                                    Panel.ZIndex="2" />
                                             <Canvas x:Name="GuideCanvas"
                                                     Width="420"
                                                     Height="300"
                                                     HorizontalAlignment="Center"
                                                     VerticalAlignment="Top"
-                                                    IsHitTestVisible="False">
+                                                    IsHitTestVisible="False"
+                                                    SnapsToDevicePixels="True"
+                                                    Panel.ZIndex="1">
                                                 <Line x:Name="VerticalGuide"
                                                       Stroke="#2563EB"
-                                                      StrokeThickness="1"
+                                                      StrokeThickness="1.25"
+                                                      StrokeDashArray="4,3"
+                                                      Opacity="0.85"
                                                       Visibility="Collapsed"
+                                                      X1="0"
+                                                      X2="0"
                                                       Y1="0"
                                                       Y2="300" />
                                                 <Line x:Name="HorizontalGuide"
                                                       Stroke="#2563EB"
-                                                      StrokeThickness="1"
+                                                      StrokeThickness="1.25"
+                                                      StrokeDashArray="4,3"
+                                                      Opacity="0.85"
                                                       Visibility="Collapsed"
                                                       X1="0"
-                                                      X2="420" />
+                                                      X2="420"
+                                                      Y1="0"
+                                                      Y2="0" />
                                             </Canvas>
                                         </Grid>
                                     </Viewbox>

@@ -122,12 +122,10 @@ namespace MaterialLabelPrinter.App
         {
             if (RootTabs.SelectedIndex == 1) return;
             _selectedElement = null;
-            _dragElement = null;
+            CancelElementDrag();
             _resizeElement = null;
             _resizeThumb = null;
-            _isDraggingElement = false;
             _isResizingElement = false;
-            ClearGuides();
             if (AdornerCanvas != null)
             {
                 AdornerCanvas.Children.Clear();
