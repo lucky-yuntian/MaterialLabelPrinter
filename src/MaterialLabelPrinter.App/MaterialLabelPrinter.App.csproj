@@ -12,6 +12,9 @@
 
   <ItemGroup>
     <Reference Include="ReachFramework" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Net.Http" />
     <Reference Include="System.Web" />
     <Reference Include="System.Web.Extensions" />
   </ItemGroup>
@@ -27,4 +30,16 @@
     <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
     <PackageReference Include="ZXing.Net" Version="0.16.10" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MaterialLabelPrinter.Updater\MaterialLabelPrinter.Updater.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
+
+  <Target Name="CopyUpdater" AfterTargets="Build">
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\..\MaterialLabelPrinter.Updater\bin\$(Configuration)\net48\MaterialLabelPrinter.Updater.exe"
+          DestinationFolder="$(TargetDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
 </Project>

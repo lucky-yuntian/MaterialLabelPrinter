@@ -31,6 +31,7 @@ namespace MaterialLabelPrinter.App
         private readonly FieldProfileService _fieldProfileService = new FieldProfileService();
         private readonly TemplateService _templateService = new TemplateService();
         private readonly AppSettingsService _settingsService = new AppSettingsService();
+        private readonly UpdateService _updateService = new UpdateService();
         private readonly GenericExcelParser _excelParser = new GenericExcelParser();
         private readonly ObservableCollection<DynamicPrintLabel> _labels = new ObservableCollection<DynamicPrintLabel>();
         private readonly ObservableCollection<FrameworkElement> _canvasElements = new ObservableCollection<FrameworkElement>();
@@ -71,6 +72,7 @@ namespace MaterialLabelPrinter.App
         private string _editingProfileFieldDisplayName = "";
         private TemplateContentPart? _selectedContentPart;
         private readonly DynamicOrderRow _designPreviewRow = CreateDesignPreviewRow();
+        private UpdateManifest? _availableUpdateManifest;
 
         private bool IsUpdatingUi => _updatingUiDepth > 0;
 
@@ -91,6 +93,7 @@ namespace MaterialLabelPrinter.App
         {
             InitializeComponent();
             RestoreWindowSize();
+            UpdateSettingsUi();
             FieldDataTypeColumn.ItemsSource = new[]
             {
                 new SelectOption("文本", "Text"),

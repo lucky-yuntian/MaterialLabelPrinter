@@ -111,8 +111,9 @@ namespace MaterialLabelPrinter.Tests
             AssertEqual(originalFollowingY, followingElement.Y, "following element y stays fixed");
             AssertEqual(originalQrY, independentQr.Y, "independent qr position");
 
-            RunContentPartTests();
-            RunTemplateMigrationTests();
+                RunContentPartTests();
+                RunUpdateServiceTests();
+                RunTemplateMigrationTests();
         }
 
         private static void RunTemplateMigrationTests()
@@ -328,6 +329,28 @@ ORDER BY Id;", connection);
             AssertEqual(2, reloadedParts[2].SortOrder, "content part third sort order");
             var orderedElement = new TemplateElement { ContentPartsJson = partsJson };
             AssertEqual("ABC", TemplateContentRenderer.Render(orderedElement, null), "content part render order");
+        }
+
+        private static void RunUpdateServiceTests()
+        {
+            var uri = UpdateService.BuildCheckUri(
+                "http://localhost:5189/",
+                "物料标签&client",
+                "Windows",
+                "X64",
+                "1.0.0",
+                "stable");
+            AssertEqual(
+                "http://localhost:5189/api/v1/updates/check?appId=%E7%89%A9%E6%96%99%E6%A0%87%E7%AD%BE%26client&platform=Windows&architecture=X64&currentVersion=1.0.0&channel=stable",
+                uri.AbsoluteUri,
+                "update check uri encoding");
+            AssertEqual(
+                "http://localhost:5189/api/v1/releases/abc/download",
+                UpdateService.BuildDownloadUri("http://localhost:5189", "/api/v1/releases/abc/download").AbsoluteUri,
+                "relative update download uri");
+            Assert(UpdateService.IsSafeArchiveEntry("net48/MaterialLabelPrinter.App.exe"), "safe update archive path");
+            Assert(!UpdateService.IsSafeArchiveEntry("../MaterialLabelPrinter.App.exe"), "reject parent update archive path");
+            Assert(!UpdateService.IsSafeArchiveEntry("C:/MaterialLabelPrinter.App.exe"), "reject rooted update archive path");
         }
 
         private static void Assert(bool condition, string name)

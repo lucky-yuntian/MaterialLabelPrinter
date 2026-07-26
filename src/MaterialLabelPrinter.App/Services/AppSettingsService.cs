@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Data.SQLite;
+using System.IO;
 using System.Linq;
 using System.Web.Script.Serialization;
 
@@ -13,6 +14,10 @@ namespace MaterialLabelPrinter.App.Services
         private const string HideEmptyFieldsInProfileKey = "HideEmptyFieldsInProfile";
         private const string WindowWidthKey = "WindowWidth";
         private const string WindowHeightKey = "WindowHeight";
+        private const string UpdateServerUrlKey = "UpdateServerUrl";
+        private const string UpdateAppIdKey = "UpdateAppId";
+        private static readonly object UpdateSettingsLock = new object();
+        private UpdateSettingsFile? _updateSettings;
 
         public bool HideEmptyFields
         {
@@ -42,6 +47,37 @@ namespace MaterialLabelPrinter.App.Services
         {
             get => GetDimension(WindowHeightKey, 860, 640);
             set => Set(WindowHeightKey, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        public string UpdateServerUrl
+        {
+            get => LoadUpdateSettings().ServerUrl;
+            set
+            {
+                var settings = LoadUpdateSettings();
+                settings.ServerUrl = string.IsNullOrWhiteSpace(value) ? "http://localhost:5189" : value.Trim();
+                SaveUpdateSettings(settings);
+            }
+        }
+
+        public string UpdateAppId
+        {
+            get => LoadUpdateSettings().AppId;
+            set
+            {
+                var settings = LoadUpdateSettings();
+                settings.AppId = string.IsNullOrWhiteSpace(value) ? "material-label-printer" : value.Trim();
+                SaveUpdateSettings(settings);
+            }
+        }
+
+        internal static string UpdateSettingsPath
+        {
+            get
+            {
+                var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                return Path.Combine(root, "MaterialLabelPrinter", "settings.json");
+            }
         }
 
         public IReadOnlyList<string> GetRowsColumnOrder(long profileId)
@@ -96,6 +132,77 @@ ON CONFLICT(Key) DO UPDATE SET Value = excluded.Value;", connection);
             command.Parameters.AddWithValue("@Key", key);
             command.Parameters.AddWithValue("@Value", value);
             command.ExecuteNonQuery();
+        }
+
+        private UpdateSettingsFile LoadUpdateSettings()
+        {
+            if (_updateSettings != null) return _updateSettings;
+
+            lock (UpdateSettingsLock)
+            {
+                if (_updateSettings != null) return _updateSettings;
+
+                var path = UpdateSettingsPath;
+                if (File.Exists(path))
+                {
+                    try
+                    {
+                        var loaded = new JavaScriptSerializer().Deserialize<UpdateSettingsFile>(File.ReadAllText(path));
+                        if (loaded != null)
+                        {
+                            _updateSettings = loaded.Normalize();
+                            return _updateSettings;
+                        }
+                    }
+                    catch
+                    {
+                        // 配置损坏时回退到默认值，不影响标签数据。
+                    }
+                }
+
+                _updateSettings = new UpdateSettingsFile
+                {
+                    ServerUrl = Get(UpdateServerUrlKey, "http://localhost:5189"),
+                    AppId = Get(UpdateAppIdKey, "material-label-printer")
+                }.Normalize();
+                return _updateSettings;
+            }
+        }
+
+        private void SaveUpdateSettings(UpdateSettingsFile settings)
+        {
+            lock (UpdateSettingsLock)
+            {
+                settings = settings.Normalize();
+                _updateSettings = settings;
+                var path = UpdateSettingsPath;
+                var directory = Path.GetDirectoryName(path);
+                if (!string.IsNullOrWhiteSpace(directory)) Directory.CreateDirectory(directory);
+
+                var temporaryPath = path + ".tmp";
+                File.WriteAllText(temporaryPath, new JavaScriptSerializer().Serialize(settings));
+                if (File.Exists(path))
+                {
+                    File.Replace(temporaryPath, path, null);
+                }
+                else
+                {
+                    File.Move(temporaryPath, path);
+                }
+            }
+        }
+
+        private sealed class UpdateSettingsFile
+        {
+            public string ServerUrl { get; set; } = "http://localhost:5189";
+            public string AppId { get; set; } = "material-label-printer";
+
+            public UpdateSettingsFile Normalize()
+            {
+                ServerUrl = string.IsNullOrWhiteSpace(ServerUrl) ? "http://localhost:5189" : ServerUrl.Trim();
+                AppId = string.IsNullOrWhiteSpace(AppId) ? "material-label-printer" : AppId.Trim();
+                return this;
+            }
         }
     }
 }

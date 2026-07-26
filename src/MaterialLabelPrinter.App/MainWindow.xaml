@@ -81,12 +81,22 @@
                                  Style="{StaticResource NavRadioButtonStyle}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="15" Width="22" VerticalAlignment="Center" />
+                            <TextBlock Text="模板设置" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="GeneralSettingsNavButton"
+                                 GroupName="PrimaryNavigation"
+                                 Tag="2"
+                                 Checked="NavigationButton_Checked"
+                                 Style="{StaticResource NavRadioButtonStyle}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="15" Width="22" VerticalAlignment="Center" />
                             <TextBlock Text="设置" VerticalAlignment="Center" />
                         </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="RecordsNavButton"
                                  GroupName="PrimaryNavigation"
-                                 Tag="2"
+                                 Tag="3"
                                  Checked="NavigationButton_Checked"
                                  Style="{StaticResource NavRadioButtonStyle}">
                         <StackPanel Orientation="Horizontal">
@@ -96,7 +106,7 @@
                     </RadioButton>
                     <RadioButton x:Name="HelpNavButton"
                                  GroupName="PrimaryNavigation"
-                                 Tag="3"
+                                 Tag="4"
                                  Checked="NavigationButton_Checked"
                                  Style="{StaticResource NavRadioButtonStyle}">
                         <StackPanel Orientation="Horizontal">
@@ -106,7 +116,7 @@
                     </RadioButton>
                     <RadioButton x:Name="AboutNavButton"
                                  GroupName="PrimaryNavigation"
-                                 Tag="4"
+                                 Tag="5"
                                  Checked="NavigationButton_Checked"
                                  Style="{StaticResource NavRadioButtonStyle}">
                         <StackPanel Orientation="Horizontal">
@@ -117,7 +127,7 @@
                 </StackPanel>
 
                 <TextBlock Grid.Row="2"
-                           Text="版本：1.0.0.0"
+                           Text="版本：1.0.2"
                            Margin="18,0,0,20"
                            Foreground="{StaticResource TextMutedBrush}"
                            FontSize="12" />
@@ -171,7 +181,7 @@
                     <Button Grid.Column="2" Click="SettingsButton_Click">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE713;" Style="{StaticResource ToolbarIconStyle}" />
-                            <TextBlock Text="设置" />
+                            <TextBlock Text="模板设置" />
                         </StackPanel>
                     </Button>
                 </Grid>
@@ -350,7 +360,7 @@
                      </Grid>
                 </TabItem>
 
-                <TabItem Header="设置">
+                <TabItem Header="模板设置">
                     <Grid x:Name="SettingsLayoutGrid">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="FieldProfileColumn" Width="0.95*" MinWidth="320" />
@@ -794,6 +804,47 @@
                     </Grid>
                 </TabItem>
 
+                <TabItem Header="设置">
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel MaxWidth="720">
+                                <TextBlock Text="设置" Style="{StaticResource SectionTitleStyle}" />
+                                <TextBlock Margin="0,8,0,18"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           Text="配置更新服务连接信息，并检查当前程序是否有新版本。" />
+
+                                <TextBlock Text="更新服务地址" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox x:Name="UpdateServerUrlBox" />
+                                <TextBlock Margin="0,5,0,14"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Text="例如：http://localhost:5189 或 https://server.example.com"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <TextBlock Text="应用 ID" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox x:Name="UpdateAppIdBox" />
+
+                                <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                    <Button Content="保存设置" Click="SaveUpdateSettingsButton_Click" Style="{StaticResource PrimaryButtonStyle}" />
+                                    <Button x:Name="CheckUpdateButton" Content="检查更新" Click="CheckUpdateButton_Click" />
+                                    <Button x:Name="InstallUpdateButton"
+                                            Content="立即更新"
+                                            Visibility="Collapsed"
+                                            Click="InstallUpdateButton_Click"
+                                            Style="{StaticResource PrimaryButtonStyle}" />
+                                </StackPanel>
+                                <TextBlock x:Name="UpdateStatusText"
+                                           Margin="0,14,0,0"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                                <TextBlock x:Name="UpdateReleaseNotesText"
+                                           Margin="0,8,0,0"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                </TabItem>
+
                 <TabItem Header="打印记录">
                     <Border Style="{StaticResource CardBorderStyle}">
                         <StackPanel>
@@ -812,7 +863,7 @@
                             <TextBlock Margin="0,10,0,0"
                                        Foreground="{StaticResource TextSecondaryBrush}"
                                        TextWrapping="Wrap"
-                                       Text="使用流程：选择字段方案和打印模板，导入 Excel，确认字段解析结果，计算包装拆分后打印。设置页可维护字段方案和标签模板。" />
+                                       Text="使用流程：选择字段方案和打印模板，导入 Excel，确认字段解析结果，计算包装拆分后打印。模板设置页可维护字段方案和标签模板。" />
                         </StackPanel>
                     </Border>
                 </TabItem>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -25,6 +26,11 @@ namespace MaterialLabelPrinter.App
         private void SettingsButton_Click(object sender, RoutedEventArgs e)
         {
             RootTabs.SelectedIndex = 1;
+        }
+
+        private void GeneralSettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            RootTabs.SelectedIndex = 2;
         }
 
         private void ShowHomeTab()
@@ -54,9 +60,10 @@ namespace MaterialLabelPrinter.App
             {
                 HomeNavButton.IsChecked = RootTabs.SelectedIndex == 0;
                 SettingsNavButton.IsChecked = RootTabs.SelectedIndex == 1;
-                RecordsNavButton.IsChecked = RootTabs.SelectedIndex == 2;
-                HelpNavButton.IsChecked = RootTabs.SelectedIndex == 3;
-                AboutNavButton.IsChecked = RootTabs.SelectedIndex == 4;
+                GeneralSettingsNavButton.IsChecked = RootTabs.SelectedIndex == 2;
+                RecordsNavButton.IsChecked = RootTabs.SelectedIndex == 3;
+                HelpNavButton.IsChecked = RootTabs.SelectedIndex == 4;
+                AboutNavButton.IsChecked = RootTabs.SelectedIndex == 5;
             }
             finally
             {
@@ -147,6 +154,163 @@ namespace MaterialLabelPrinter.App
                 _settingsService.WindowWidth = Width;
                 _settingsService.WindowHeight = Height;
             }
+        }
+
+        private void UpdateSettingsUi()
+        {
+            UpdateServerUrlBox.Text = _settingsService.UpdateServerUrl;
+            UpdateAppIdBox.Text = _settingsService.UpdateAppId;
+            UpdateStatusText.Text = "尚未检查更新。";
+            UpdateReleaseNotesText.Text = "";
+            _availableUpdateManifest = null;
+            InstallUpdateButton.Visibility = Visibility.Collapsed;
+        }
+
+        private void SaveUpdateSettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                UpdateService.BuildCheckUri(
+                    UpdateServerUrlBox.Text,
+                    string.IsNullOrWhiteSpace(UpdateAppIdBox.Text) ? "material-label-printer" : UpdateAppIdBox.Text,
+                    "Windows",
+                    Environment.Is64BitProcess ? "X64" : "X86",
+                    GetCurrentAppVersion(),
+                    "stable");
+                _settingsService.UpdateServerUrl = UpdateServerUrlBox.Text;
+                _settingsService.UpdateAppId = string.IsNullOrWhiteSpace(UpdateAppIdBox.Text) ? "material-label-printer" : UpdateAppIdBox.Text;
+                UpdateAppIdBox.Text = _settingsService.UpdateAppId;
+                UpdateStatusText.Text = "更新服务设置已保存。";
+            }
+            catch (Exception ex)
+            {
+                UpdateStatusText.Text = "保存失败：" + ex.Message;
+            }
+        }
+
+        private async void CheckUpdateButton_Click(object sender, RoutedEventArgs e)
+        {
+            SaveUpdateSettingsButton_Click(sender, e);
+            if (UpdateStatusText.Text.StartsWith("保存失败：", StringComparison.Ordinal)) return;
+
+            CheckUpdateButton.IsEnabled = false;
+            InstallUpdateButton.Visibility = Visibility.Collapsed;
+            _availableUpdateManifest = null;
+            try
+            {
+                UpdateStatusText.Text = "正在检查更新...";
+                var manifest = await _updateService.CheckAsync(
+                    _settingsService.UpdateServerUrl,
+                    _settingsService.UpdateAppId,
+                    GetCurrentAppVersion(),
+                    "stable");
+                if (manifest == null)
+                {
+                    UpdateStatusText.Text = "当前已是最新版本。";
+                    return;
+                }
+
+                _availableUpdateManifest = manifest;
+                UpdateStatusText.Text = manifest.Mandatory
+                    ? "发现强制更新 " + manifest.Version + "。"
+                    : "发现新版本 " + manifest.Version + "。";
+                InstallUpdateButton.Visibility = Visibility.Visible;
+                if (!string.IsNullOrWhiteSpace(manifest.ReleaseNotes))
+                {
+                    UpdateReleaseNotesText.Text = manifest.ReleaseNotes;
+                }
+            }
+            catch (Exception ex)
+            {
+                UpdateStatusText.Text = "检查失败：" + ex.Message;
+            }
+            finally
+            {
+                CheckUpdateButton.IsEnabled = true;
+            }
+        }
+
+        private async void InstallUpdateButton_Click(object sender, RoutedEventArgs e)
+        {
+            var manifest = _availableUpdateManifest;
+            if (manifest == null) return;
+
+            InstallUpdateButton.IsEnabled = false;
+            CheckUpdateButton.IsEnabled = false;
+            try
+            {
+                SaveUpdateSettingsButton_Click(sender, e);
+                if (UpdateStatusText.Text.StartsWith("保存失败：", StringComparison.Ordinal)) return;
+
+                UpdateStatusText.Text = "正在下载并校验更新包...";
+                var packagePath = await _updateService.DownloadAndValidateAsync(
+                    _settingsService.UpdateServerUrl,
+                    manifest);
+                var updaterPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MaterialLabelPrinter.Updater.exe");
+                var mainPath = Process.GetCurrentProcess().MainModule?.FileName;
+                if (!File.Exists(updaterPath) || string.IsNullOrWhiteSpace(mainPath))
+                    throw new InvalidOperationException("当前程序目录缺少独立更新器。");
+
+                var arguments = string.Join(" ", new[]
+                {
+                    QuoteUpdaterArgument("--package"), QuoteUpdaterArgument(packagePath),
+                    QuoteUpdaterArgument("--target"), QuoteUpdaterArgument(AppDomain.CurrentDomain.BaseDirectory),
+                    QuoteUpdaterArgument("--main"), QuoteUpdaterArgument(mainPath!),
+                    QuoteUpdaterArgument("--pid"), QuoteUpdaterArgument(Process.GetCurrentProcess().Id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                });
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = updaterPath,
+                    Arguments = arguments,
+                    WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+
+                UpdateStatusText.Text = "更新包已校验，程序即将重启完成更新。";
+                Application.Current.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                UpdateStatusText.Text = "更新失败：" + ex.Message;
+                InstallUpdateButton.IsEnabled = true;
+                CheckUpdateButton.IsEnabled = true;
+            }
+        }
+
+        private static string QuoteUpdaterArgument(string value)
+        {
+            var builder = new StringBuilder("\"");
+            var backslashes = 0;
+            foreach (var character in value)
+            {
+                if (character == '\\')
+                {
+                    backslashes++;
+                    continue;
+                }
+
+                if (character == '"')
+                {
+                    builder.Append('\\', backslashes * 2 + 1);
+                    builder.Append('"');
+                    backslashes = 0;
+                    continue;
+                }
+
+                builder.Append('\\', backslashes);
+                builder.Append(character);
+                backslashes = 0;
+            }
+
+            builder.Append('\\', backslashes * 2);
+            builder.Append('"');
+            return builder.ToString();
+        }
+
+        private static string GetCurrentAppVersion()
+        {
+            return System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
         }
 
         private void CollapseSettingsCardButton_Click(object sender, RoutedEventArgs e)
