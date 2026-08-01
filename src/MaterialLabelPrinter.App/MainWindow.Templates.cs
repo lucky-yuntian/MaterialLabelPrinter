@@ -106,18 +106,7 @@ namespace MaterialLabelPrinter.App
         private void SaveTemplateButton_Click(object sender, RoutedEventArgs e)
         {
             if (_currentTemplate == null) return;
-            CommitCurrentContentPartEdit();
-            _currentTemplate.Name = TemplateNameBox.Text.Trim();
-            _currentTemplate.PrintWidthMm = Math.Max(1, ParseDouble(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm));
-            _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
-            SyncTemplatePaperSize(_currentTemplate);
-            ApplyTemplateCanvasSize(_currentTemplate);
-            RefreshAllEditorElementLayouts();
-            _currentTemplate.Elements.Clear();
-            foreach (var element in EditorCanvas.Children.OfType<FrameworkElement>().Select(x => x.Tag).OfType<TemplateElement>())
-            {
-                _currentTemplate.Elements.Add(TemplateService.Clone(element));
-            }
+            if (!TrySyncCurrentTemplateFromEditor()) return;
             _templateService.SaveTemplate(_currentTemplate);
             _templates = _templateService.LoadTemplates();
             SettingsTemplateCombo.ItemsSource = _templates;
@@ -129,12 +118,7 @@ namespace MaterialLabelPrinter.App
         private void SaveAsTemplateButton_Click(object sender, RoutedEventArgs e)
         {
             if (_currentTemplate == null) return;
-            CommitCurrentContentPartEdit();
-            _currentTemplate.PrintWidthMm = Math.Max(1, ParseDouble(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm));
-            _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
-            SyncTemplatePaperSize(_currentTemplate);
-            ApplyTemplateCanvasSize(_currentTemplate);
-            RefreshAllEditorElementLayouts();
+            if (!TrySyncCurrentTemplateFromEditor()) return;
             var name = TemplateNameBox.Text.Trim();
             if (string.IsNullOrWhiteSpace(name)) name = "副本模板";
             var id = _templateService.SaveAsTemplate(_currentTemplate, name + " 副本");
@@ -142,6 +126,61 @@ namespace MaterialLabelPrinter.App
             SettingsTemplateCombo.ItemsSource = _templates;
             PrintTemplateCombo.ItemsSource = _templates;
             SelectTemplate(_templates.FirstOrDefault(x => x.Id == id));
+        }
+
+        private void ExportExternalConfigurationButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (_currentProfile == null || _currentTemplate == null)
+            {
+                MessageBox.Show("请先选择字段方案和模板。", "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            try
+            {
+                // 导出前同步编辑器中的未保存内容，但不写入完整版数据库。
+                if (!TrySyncCurrentTemplateFromEditor()) return;
+
+                var dialog = new SaveFileDialog
+                {
+                    Filter = "物料标签外发配置 (*.mlpconfig)|*.mlpconfig|所有文件 (*.*)|*.*",
+                    FileName = "物料标签打印外发配置.mlpconfig",
+                    DefaultExt = ".mlpconfig",
+                    AddExtension = true,
+                    Title = "导出外发配置"
+                };
+                if (dialog.ShowDialog() != true) return;
+
+                PrintConfigurationPackageService.Save(dialog.FileName, _currentProfile, _currentTemplate);
+                StatusText.Text = "外发配置已导出。";
+                MessageBox.Show("外发配置已导出，可交付供应商使用。", "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("导出外发配置失败：" + ex.Message, "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private bool TrySyncCurrentTemplateFromEditor()
+        {
+            if (_currentTemplate == null) return false;
+            CommitCurrentContentPartEdit();
+            _currentTemplate.Name = TemplateNameBox.Text.Trim();
+            _currentTemplate.PrintWidthMm = Math.Max(1, ParseDouble(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm));
+            _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
+            SyncTemplatePaperSize(_currentTemplate);
+            ApplyTemplateCanvasSize(_currentTemplate);
+            RefreshAllEditorElementLayouts();
+            _currentTemplate.Elements.Clear();
+            foreach (var element in EditorCanvas.Children
+                         .OfType<FrameworkElement>()
+                         .Select(child => child.Tag)
+                         .OfType<TemplateElement>())
+            {
+                _currentTemplate.Elements.Add(TemplateCloneService.Clone(element));
+            }
+
+            return true;
         }
 
         private void DeleteTemplateButton_Click(object sender, RoutedEventArgs e)

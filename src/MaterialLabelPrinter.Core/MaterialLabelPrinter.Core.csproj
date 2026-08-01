@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <RootNamespace>MaterialLabelPrinter.Core</RootNamespace>
+    <AssemblyName>MaterialLabelPrinter.Core</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="ReachFramework" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Web" />
+    <Reference Include="System.Web.Extensions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\MaterialLabelPrinter.App\Models\*.cs" Link="Models\%(Filename)%(Extension)" />
+    <Compile Include="..\MaterialLabelPrinter.App\Services\BarcodeService.cs" Link="Services\BarcodeService.cs" />
+    <Compile Include="..\MaterialLabelPrinter.App\Services\FieldCatalog.cs" Link="Services\FieldCatalog.cs" />
+    <Compile Include="..\MaterialLabelPrinter.App\Services\GenericExcelParser.cs" Link="Services\GenericExcelParser.cs" />
+    <Compile Include="..\MaterialLabelPrinter.App\Services\PackagingService.cs" Link="Services\PackagingService.cs" />
+    <Compile Include="..\MaterialLabelPrinter.App\Services\PrintService.cs" Link="Services\PrintService.cs" />
+    <Compile Include="..\MaterialLabelPrinter.App\Services\PurchaseOrderExcelParser.cs" Link="Services\PurchaseOrderExcelParser.cs" />
+    <Compile Include="..\MaterialLabelPrinter.App\Services\TemplateContentRenderer.cs" Link="Services\TemplateContentRenderer.cs" />
+    <Compile Include="..\MaterialLabelPrinter.App\Services\TemplateLayoutService.cs" Link="Services\TemplateLayoutService.cs" />
+    <Compile Include="..\MaterialLabelPrinter.App\Services\TemplateTextAlignment.cs" Link="Services\TemplateTextAlignment.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ExcelDataReader" Version="3.8.0" />
+    <PackageReference Include="System.Text.Encoding.CodePages" Version="10.0.0" />
+    <PackageReference Include="ZXing.Net" Version="0.16.10" />
+  </ItemGroup>
+</Project>

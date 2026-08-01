@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>MaterialLabelPrinter.External</RootNamespace>
+    <AssemblyName>MaterialLabelPrinter.External</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ApplicationIcon>..\MaterialLabelPrinter.App\Assets\app-logo.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MaterialLabelPrinter.Core\MaterialLabelPrinter.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\MaterialLabelPrinter.App\Styles\Tokens.xaml" Link="Styles\Tokens.xaml" />
+    <Resource Include="..\MaterialLabelPrinter.App\Styles\Controls.xaml" Link="Styles\Controls.xaml" />
+    <Resource Include="..\MaterialLabelPrinter.App\Assets\app-logo.png" Link="Assets\app-logo.png" />
+    <Resource Include="..\MaterialLabelPrinter.App\Assets\app-logo.ico" Link="Assets\app-logo.ico" />
+  </ItemGroup>
+</Project>

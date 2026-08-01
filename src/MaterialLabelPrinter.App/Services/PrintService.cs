@@ -86,10 +86,22 @@ namespace MaterialLabelPrinter.App.Services
             return document;
         }
 
+        public static Canvas CreatePreviewVisual(LabelTemplate template, DynamicOrderRow row)
+        {
+            var pageWidth = Math.Max(1, template.PaperWidth);
+            var pageHeight = Math.Max(1, template.PaperHeight);
+            return CreateLabelVisual(template, row, pageWidth, pageHeight);
+        }
+
         private static Canvas CreateLabelVisual(LabelTemplate template, DynamicPrintLabel label, double pageWidth, double pageHeight)
         {
             var row = CreatePrintRow(label);
-            var layoutTemplate = TemplateService.Clone(template);
+            return CreateLabelVisual(template, row, pageWidth, pageHeight);
+        }
+
+        private static Canvas CreateLabelVisual(LabelTemplate template, DynamicOrderRow row, double pageWidth, double pageHeight)
+        {
+            var layoutTemplate = TemplateCloneService.Clone(template);
             var canvas = new Canvas
             {
                 Width = pageWidth,

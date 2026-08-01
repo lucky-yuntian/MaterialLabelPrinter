@@ -112,6 +112,7 @@ namespace MaterialLabelPrinter.Tests
             AssertEqual(originalQrY, independentQr.Y, "independent qr position");
 
                 RunContentPartTests();
+                RunConfigurationPackageTests();
                 RunUpdateServiceTests();
                 RunTemplateMigrationTests();
         }
@@ -331,6 +332,94 @@ ORDER BY Id;", connection);
             AssertEqual("ABC", TemplateContentRenderer.Render(orderedElement, null), "content part render order");
         }
 
+        private static void RunConfigurationPackageTests()
+        {
+            var profile = new FieldProfile { Name = "外发测试方案" };
+            profile.Fields.Add(new FieldDefinitionConfig
+            {
+                Key = "编号",
+                DisplayName = "编号",
+                HeaderAliases = "编号,物料编号",
+                DataType = "Text",
+                FieldScope = "Detail",
+                SortOrder = 0,
+                Example = "A-001"
+            });
+            profile.Fields.Add(new FieldDefinitionConfig
+            {
+                Key = "数量",
+                DisplayName = "数量",
+                HeaderAliases = "数量",
+                DataType = "Number",
+                FieldScope = "Detail",
+                IsRequired = true,
+                SortOrder = 1,
+                Example = "10"
+            });
+
+            var template = new LabelTemplate
+            {
+                Name = "外发测试模板",
+                PaperWidth = 420,
+                PaperHeight = 300,
+                PrintWidthMm = 100,
+                PrintHeightMm = 70
+            };
+            template.Elements.Add(new TemplateElement
+            {
+                ElementType = TemplateElementType.Text,
+                X = 12,
+                Y = 18,
+                Width = 220,
+                Height = 42,
+                ContentPartsJson = TemplateContentRenderer.SerializeParts(new[]
+                {
+                    new TemplateContentPart { PartType = TemplateContentPartType.FixedText, Value = "编号：" },
+                    new TemplateContentPart { PartType = TemplateContentPartType.Field, Value = "编号" }
+                }),
+                HorizontalTextAlignment = TemplateHorizontalTextAlignment.Center,
+                VerticalTextAlignment = TemplateVerticalTextAlignment.Bottom,
+                FontFamily = "Microsoft YaHei UI",
+                FontSize = 16,
+                Foreground = "#2563EB"
+            });
+
+            var directory = Path.Combine(Path.GetTempPath(), "MaterialLabelPrinter.Tests");
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, "configuration-" + Guid.NewGuid().ToString("N") + ".mlpconfig");
+            try
+            {
+                PrintConfigurationPackageService.Save(path, profile, template);
+                var package = PrintConfigurationPackageService.Load(path);
+                var loadedProfile = PrintConfigurationPackageService.CreateProfile(package);
+                var loadedTemplate = PrintConfigurationPackageService.CreateTemplate(package);
+
+                AssertEqual(1, package.FormatVersion, "configuration format version");
+                AssertEqual("外发测试方案", loadedProfile.Name, "configuration profile name");
+                AssertEqual(2, loadedProfile.Fields.Count, "configuration field count");
+                AssertEqual("编号", loadedProfile.Fields[0].Key, "configuration field key");
+                AssertEqual("外发测试模板", loadedTemplate.Name, "configuration template name");
+                AssertEqual(1, loadedTemplate.Elements.Count, "configuration element count");
+                AssertEqual(TemplateHorizontalTextAlignment.Center, loadedTemplate.Elements[0].HorizontalTextAlignment, "configuration horizontal alignment");
+                AssertEqual(TemplateVerticalTextAlignment.Bottom, loadedTemplate.Elements[0].VerticalTextAlignment, "configuration vertical alignment");
+                AssertEqual(0L, loadedProfile.Id, "configuration profile id is not persisted");
+                AssertEqual(0L, loadedTemplate.Id, "configuration template id is not persisted");
+                Assert(!loadedProfile.IsDefault && !loadedTemplate.IsDefault, "configuration default state is not persisted");
+
+                var duplicate = new FieldProfile { Name = "重复字段" };
+                duplicate.Fields.Add(new FieldDefinitionConfig { Key = "重复", DisplayName = "重复", SortOrder = 0 });
+                duplicate.Fields.Add(new FieldDefinitionConfig { Key = "重复", DisplayName = "重复2", SortOrder = 1 });
+                AssertThrows<InvalidDataException>(() => PrintConfigurationPackageService.Save(path, duplicate, template), "duplicate configuration field key");
+
+                File.WriteAllText(path, "{\"FormatVersion\":2}", Encoding.UTF8);
+                AssertThrows<InvalidDataException>(() => PrintConfigurationPackageService.Load(path), "unsupported configuration version");
+            }
+            finally
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+        }
+
         private static void RunUpdateServiceTests()
         {
             var uri = UpdateService.BuildCheckUri(
@@ -367,6 +456,20 @@ ORDER BY Id;", connection);
             {
                 throw new InvalidOperationException($"{name}: expected '{expected}', actual '{actual}'");
             }
+        }
+
+        private static void AssertThrows<T>(Action action, string name) where T : Exception
+        {
+            try
+            {
+                action();
+            }
+            catch (T)
+            {
+                return;
+            }
+
+            throw new InvalidOperationException(name);
         }
     }
 }

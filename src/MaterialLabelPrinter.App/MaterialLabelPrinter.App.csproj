@@ -11,6 +11,19 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="Models\*.cs" />
+    <Compile Remove="Services\BarcodeService.cs" />
+    <Compile Remove="Services\FieldCatalog.cs" />
+    <Compile Remove="Services\GenericExcelParser.cs" />
+    <Compile Remove="Services\PackagingService.cs" />
+    <Compile Remove="Services\PrintService.cs" />
+    <Compile Remove="Services\PurchaseOrderExcelParser.cs" />
+    <Compile Remove="Services\TemplateContentRenderer.cs" />
+    <Compile Remove="Services\TemplateLayoutService.cs" />
+    <Compile Remove="Services\TemplateTextAlignment.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="ReachFramework" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
@@ -32,6 +45,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\MaterialLabelPrinter.Core\MaterialLabelPrinter.Core.csproj" />
     <ProjectReference Include="..\MaterialLabelPrinter.Updater\MaterialLabelPrinter.Updater.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
     </ProjectReference>

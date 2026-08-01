@@ -67,49 +67,9 @@ namespace MaterialLabelPrinter.App.Services
             transaction.Commit();
         }
 
-        public static LabelTemplate Clone(LabelTemplate template)
-        {
-            var copy = new LabelTemplate
-            {
-                Id = template.Id,
-                Name = template.Name,
-                IsDefault = template.IsDefault,
-                PaperWidth = template.PaperWidth,
-                PaperHeight = template.PaperHeight,
-                PrintWidthMm = template.PrintWidthMm,
-                PrintHeightMm = template.PrintHeightMm
-            };
-            foreach (var element in template.Elements)
-            {
-                copy.Elements.Add(Clone(element));
-            }
-            return copy;
-        }
+        public static LabelTemplate Clone(LabelTemplate template) => TemplateCloneService.Clone(template);
 
-        public static TemplateElement Clone(TemplateElement element)
-        {
-            return new TemplateElement
-            {
-                ElementType = element.ElementType,
-                X = element.X,
-                Y = element.Y,
-                Width = element.Width,
-                Height = element.Height,
-                FixedText = element.FixedText,
-                BoundField = element.BoundField,
-                FormatText = element.FormatText,
-                ContentPartsJson = element.ContentPartsJson,
-                UseGlobalFontStyle = element.UseGlobalFontStyle,
-                FontSize = element.FontSize,
-                FontFamily = element.FontFamily,
-                IsBold = element.IsBold,
-                IsItalic = element.IsItalic,
-                Foreground = element.Foreground,
-                BarcodeFormat = element.BarcodeFormat,
-                HorizontalTextAlignment = element.HorizontalTextAlignment,
-                VerticalTextAlignment = element.VerticalTextAlignment
-            };
-        }
+        public static TemplateElement Clone(TemplateElement element) => TemplateCloneService.Clone(element);
 
         private static void LoadElements(SQLiteConnection connection, LabelTemplate template)
         {
