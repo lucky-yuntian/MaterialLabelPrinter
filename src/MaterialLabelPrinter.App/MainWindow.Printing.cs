@@ -275,6 +275,15 @@ namespace MaterialLabelPrinter.App
             return _labels.ToList();
         }
 
+        private void RefreshDefaultRowSelection()
+        {
+            _selectedRow = _currentDocument.Rows.FirstOrDefault();
+            if (_selectedRow != null)
+            {
+                PackagingService.Split(_selectedRow);
+            }
+        }
+
         private void PreviewCurrentLabel()
         {
             PrintPreviewCanvas.Children.Clear();

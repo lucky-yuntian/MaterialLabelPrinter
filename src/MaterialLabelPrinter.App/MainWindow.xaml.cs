@@ -6,18 +6,11 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using Microsoft.Win32;
 using MaterialLabelPrinter.App.Models;
 using MaterialLabelPrinter.App.Services;
 using MaterialLabelPrinter.App.Ui;
-using ZXing;
 
 namespace MaterialLabelPrinter.App
 {
@@ -175,134 +168,6 @@ namespace MaterialLabelPrinter.App
             SyncTemplateEditor();
         }
 
-        private void AddElement(TemplateElementType type)
-        {
-            if (_currentTemplate == null) return;
-            var defaultField = GetDefaultFieldKey();
-            var defaultFont = Convert.ToString(FontFamilyCombo.SelectedItem);
-            var element = new TemplateElement
-            {
-                ElementType = type,
-                X = 30 + EditorCanvas.Children.Count * 12,
-                Y = 30 + EditorCanvas.Children.Count * 12,
-                Width = type == TemplateElementType.Text ? 160 : 120,
-                Height = type == TemplateElementType.Text ? 34 : 80,
-                FixedText = "",
-                BoundField = defaultField,
-                FontFamily = string.IsNullOrWhiteSpace(defaultFont) ? "Microsoft YaHei UI" : defaultFont,
-                FontSize = ParseDouble(FontSizeBox.Text, 14),
-                IsBold = BoldCheckBox.IsChecked == true,
-                IsItalic = ItalicCheckBox.IsChecked == true,
-                Foreground = NormalizeColor(ForegroundBox.Text)
-            };
-            element.ContentPartsJson = TemplateContentRenderer.SerializeParts(GetCurrentPartsForNewElement(element));
-            _currentTemplate.Elements.Add(element);
-            RenderTemplateEditor();
-            SelectElement(element);
-        }
-
-        private Point UpdateGuides(TemplateElement element, double left, double top)
-        {
-            var others = _currentTemplate?.Elements.Where(x => !ReferenceEquals(x, element)).ToList() ?? new List<TemplateElement>();
-            var verticalCandidates = NormalizeGuideCandidates(new[]
-            {
-                0.0,
-                EditorCanvas.Width / 2,
-                EditorCanvas.Width
-            }.Concat(others.SelectMany(other => new[]
-            {
-                other.X,
-                other.X + other.Width / 2,
-                other.X + other.Width
-            })));
-            var horizontalCandidates = NormalizeGuideCandidates(new[]
-            {
-                0.0,
-                EditorCanvas.Height / 2,
-                EditorCanvas.Height
-            }.Concat(others.SelectMany(other => new[]
-            {
-                other.Y,
-                other.Y + other.Height / 2,
-                other.Y + other.Height
-            })));
-
-            var verticalMatch = FindAxisSnap(verticalCandidates, left, element.Width, _activeVerticalSnap?.Guide);
-            if (verticalMatch != null)
-            {
-                _activeVerticalSnap = verticalMatch;
-                Canvas.SetLeft(VerticalGuide, verticalMatch.Guide);
-                VerticalGuide.Visibility = Visibility.Visible;
-                left = verticalMatch.NewStart;
-            }
-            else
-            {
-                _activeVerticalSnap = null;
-                VerticalGuide.Visibility = Visibility.Collapsed;
-            }
-
-            var horizontalMatch = FindAxisSnap(horizontalCandidates, top, element.Height, _activeHorizontalSnap?.Guide);
-            if (horizontalMatch != null)
-            {
-                _activeHorizontalSnap = horizontalMatch;
-                Canvas.SetTop(HorizontalGuide, horizontalMatch.Guide);
-                HorizontalGuide.Visibility = Visibility.Visible;
-                top = horizontalMatch.NewStart;
-            }
-            else
-            {
-                _activeHorizontalSnap = null;
-                HorizontalGuide.Visibility = Visibility.Collapsed;
-            }
-
-            return new Point(left, top);
-        }
-
-        private void RefreshDefaultRowSelection()
-        {
-            _selectedRow = _currentDocument.Rows.FirstOrDefault();
-            if (_selectedRow != null)
-            {
-                PackagingService.Split(_selectedRow);
-            }
-        }
-
-        private void AddFieldPartButton_Click(object sender, RoutedEventArgs e)
-        {
-            var field = Convert.ToString(FieldCombo.SelectedValue);
-            if (string.IsNullOrWhiteSpace(field))
-            {
-                field = GetDefaultFieldKey();
-            }
-
-            if (string.IsNullOrWhiteSpace(field))
-            {
-                MessageBox.Show("当前字段方案没有可绑定字段。", "物料标签打印");
-                return;
-            }
-
-            AddPart(TemplateContentPartType.Field, field);
-        }
-
-        private void MoveSelectedPart(int delta)
-        {
-            if (!TryGetSelectedElementForContentEdit(out var element)) return;
-            if (ContentPartsGrid.SelectedItem is not TemplateContentPart selected) return;
-            EnsureContentPartsLoaded(element);
-            CommitCurrentContentPartEdit();
-            var index = _currentContentParts.IndexOf(selected);
-            var next = index + delta;
-            if (index < 0 || next < 0 || next >= _currentContentParts.Count) return;
-            _currentContentParts.Move(index, next);
-            SaveCurrentContentParts();
-            ContentPartsGrid.Items.Refresh();
-            ContentPartsGrid.SelectedItem = selected;
-            _selectedContentPart = selected;
-            RefreshRowNumbers(ContentPartsGrid);
-            RefreshSelectedElementVisual();
-            DrawSelectionAdorner();
-        }
-
         private static T? FindVisualParent<T>(DependencyObject? child) where T : DependencyObject
         {
             var current = child;
@@ -319,6 +184,11 @@ namespace MaterialLabelPrinter.App
                 }
             }
             return null;
+        }
+
+        private static double ParseDouble(string? text, double fallback)
+        {
+            return double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var value) ? value : fallback;
         }
 
     }
