@@ -230,7 +230,16 @@ namespace MaterialLabelPrinter.External
                 MessageBox.Show("请为所有订单行填写有效包装量。", "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            new PrintService().Print(_template, _labels);
+            try
+            {
+                new PrintService().Print(_template, _labels);
+                StatusText.Text = "打印任务已提交到打印机。";
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "打印失败：" + ex.Message;
+                MessageBox.Show(StatusText.Text, "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
     }
 }

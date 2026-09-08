@@ -15,6 +15,7 @@ namespace MaterialLabelPrinter.App.Services
     public sealed class PrintService
     {
         private const double DipsPerMm = 96.0 / 25.4;
+        private const double MediaSizeToleranceMm = 2.0;
 
         public void Print(FrameworkElement visual)
         {
@@ -51,11 +52,31 @@ namespace MaterialLabelPrinter.App.Services
             var pageWidth = MmToDip(template.PrintWidthMm <= 0 ? 100 : template.PrintWidthMm);
             var pageHeight = MmToDip(template.PrintHeightMm <= 0 ? 70 : template.PrintHeightMm);
             var dialog = new PrintDialog();
-            dialog.PrintTicket.PageMediaSize = new PageMediaSize(pageWidth, pageHeight);
+            if (dialog.PrintTicket != null)
+            {
+                dialog.PrintTicket.PageMediaSize = new PageMediaSize(pageWidth, pageHeight);
+            }
             if (dialog.ShowDialog() != true) return;
+            if (dialog.PrintQueue == null || dialog.PrintTicket == null)
+            {
+                throw new InvalidOperationException("未能从打印机驱动获取有效的打印设置。");
+            }
+
+            var mediaValidationError = ValidateSelectedMedia(
+                dialog.PrintTicket.PageMediaSize,
+                dialog.PrintableAreaWidth,
+                dialog.PrintableAreaHeight,
+                pageWidth,
+                pageHeight);
+            if (!string.IsNullOrEmpty(mediaValidationError))
+            {
+                throw new InvalidOperationException(mediaValidationError);
+            }
 
             var document = BuildDocument(template, labelList);
-            dialog.PrintDocument(document.DocumentPaginator, "物料标签打印");
+            // 使用驱动确认后的票据直接写入队列，防止 PrintDialog 再次套用默认纸张缩放标签。
+            var writer = PrintQueue.CreateXpsDocumentWriter(dialog.PrintQueue);
+            writer.Write(document.DocumentPaginator, dialog.PrintTicket);
         }
 
         internal static FixedDocument BuildDocument(LabelTemplate template, IEnumerable<DynamicPrintLabel> labels)
@@ -137,6 +158,9 @@ namespace MaterialLabelPrinter.App.Services
                     TextAlignment = TemplateTextAlignment.ToTextAlignment(element.HorizontalTextAlignment)
                 };
                 TemplateLayoutService.ApplyTextBlockContent(textBlock, element, row, Math.Min(scaleX, scaleY));
+                // 让打印驱动使用灰度矢量文字，避免 ClearType 子像素颜色进入热敏输出。
+                TextOptions.SetTextFormattingMode(textBlock, TextFormattingMode.Ideal);
+                TextOptions.SetTextRenderingMode(textBlock, TextRenderingMode.Grayscale);
                 return new Border
                 {
                     Width = width,
@@ -152,8 +176,10 @@ namespace MaterialLabelPrinter.App.Services
             {
                 Width = width,
                 Height = height,
-                Stretch = Stretch.Uniform,
-                Source = BarcodeService.Generate(value, format, (int)Math.Max(1, width), (int)Math.Max(1, height))
+                Stretch = Stretch.Fill,
+                SnapsToDevicePixels = true,
+                UseLayoutRounding = true,
+                Source = BarcodeService.GenerateVector(value, format, width, height)
             };
         }
 
@@ -176,6 +202,40 @@ namespace MaterialLabelPrinter.App.Services
         }
 
         private static double MmToDip(double value) => value * DipsPerMm;
+
+        internal static string? ValidateSelectedMedia(
+            PageMediaSize? selectedMedia,
+            double printableAreaWidth,
+            double printableAreaHeight,
+            double expectedWidth,
+            double expectedHeight)
+        {
+            var selectedWidth = selectedMedia?.Width ?? printableAreaWidth;
+            var selectedHeight = selectedMedia?.Height ?? printableAreaHeight;
+            if (selectedWidth <= 0 || selectedHeight <= 0)
+            {
+                // 少数旧驱动不返回纸张尺寸，交由驱动处理，不能因此阻断合法的标签打印。
+                return null;
+            }
+
+            if (MatchesMedia(selectedWidth, selectedHeight, expectedWidth, expectedHeight)
+                || MatchesMedia(selectedHeight, selectedWidth, expectedWidth, expectedHeight))
+            {
+                return null;
+            }
+
+            return $"打印机当前纸张为 {DipToMm(selectedWidth):0.##}×{DipToMm(selectedHeight):0.##} mm，"
+                + $"与模板 {DipToMm(expectedWidth):0.##}×{DipToMm(expectedHeight):0.##} mm 不一致。"
+                + "请在打印机首选项中选择对应的标签纸尺寸后重试。";
+        }
+
+        private static bool MatchesMedia(double actualWidth, double actualHeight, double expectedWidth, double expectedHeight)
+        {
+            return Math.Abs(DipToMm(actualWidth) - DipToMm(expectedWidth)) <= MediaSizeToleranceMm
+                && Math.Abs(DipToMm(actualHeight) - DipToMm(expectedHeight)) <= MediaSizeToleranceMm;
+        }
+
+        private static double DipToMm(double value) => value / DipsPerMm;
 
         private sealed class RectanglePreview : FrameworkElement
         {

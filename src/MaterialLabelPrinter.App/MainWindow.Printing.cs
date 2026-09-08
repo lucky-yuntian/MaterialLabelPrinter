@@ -345,7 +345,16 @@ namespace MaterialLabelPrinter.App
             }
 
             PreviewCurrentLabel();
-            new PrintService().Print(_currentTemplate, labels);
+            try
+            {
+                new PrintService().Print(_currentTemplate, labels);
+                StatusText.Text = "打印任务已提交到打印机。";
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "打印失败：" + ex.Message;
+                MessageBox.Show(StatusText.Text, "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void CommitRowsGridEdit()

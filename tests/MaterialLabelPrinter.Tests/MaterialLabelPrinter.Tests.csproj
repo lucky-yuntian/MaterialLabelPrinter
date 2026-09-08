@@ -9,6 +9,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- 测试打印机纸型校验时使用 WPF 的打印队列类型。 -->
+    <Reference Include="System.Printing" />
+    <Reference Include="ReachFramework" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\MaterialLabelPrinter.App\MaterialLabelPrinter.App.csproj" />
     <ProjectReference Include="..\..\src\MaterialLabelPrinter.Core\MaterialLabelPrinter.Core.csproj" />
   </ItemGroup>

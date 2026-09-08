@@ -2,6 +2,7 @@ using System;
 using System.Data.SQLite;
 using System.IO;
 using System.Linq;
+using System.Printing;
 using System.Text;
 using MaterialLabelPrinter.App.Models;
 using MaterialLabelPrinter.App.Services;
@@ -115,6 +116,35 @@ namespace MaterialLabelPrinter.Tests
                 RunConfigurationPackageTests();
                 RunUpdateServiceTests();
                 RunTemplateMigrationTests();
+                RunPrintDeviceTests();
+        }
+
+        private static void RunPrintDeviceTests()
+        {
+            const double dipsPerMm = 96d / 25.4d;
+            var expectedWidth = 100d * dipsPerMm;
+            var expectedHeight = 70d * dipsPerMm;
+
+            AssertEqual(
+                null,
+                PrintService.ValidateSelectedMedia(new PageMediaSize(expectedWidth, expectedHeight), 0, 0, expectedWidth, expectedHeight),
+                "matching print media");
+            AssertEqual(
+                null,
+                PrintService.ValidateSelectedMedia(new PageMediaSize(expectedHeight, expectedWidth), 0, 0, expectedWidth, expectedHeight),
+                "rotated print media");
+            Assert(
+                !string.IsNullOrWhiteSpace(PrintService.ValidateSelectedMedia(new PageMediaSize(210d * dipsPerMm, 297d * dipsPerMm), 0, 0, expectedWidth, expectedHeight)),
+                "reject mismatched print media");
+            AssertEqual(
+                null,
+                PrintService.ValidateSelectedMedia(null, 0, 0, expectedWidth, expectedHeight),
+                "unknown legacy driver media");
+
+            var barcode = BarcodeService.GenerateVector("30501000632", ZXing.BarcodeFormat.CODE_128, 200, 60);
+            var qrCode = BarcodeService.GenerateVector("30501000632", ZXing.BarcodeFormat.QR_CODE, 80, 60);
+            Assert(barcode.Drawing != null && barcode.Drawing.Bounds.Width > barcode.Drawing.Bounds.Height, "vector barcode drawing");
+            Assert(qrCode.Drawing != null && Math.Abs(qrCode.Drawing.Bounds.Width - 80) < 0.01 && Math.Abs(qrCode.Drawing.Bounds.Height - 60) < 0.01, "vector qr drawing boundary");
         }
 
         private static void RunTemplateMigrationTests()
