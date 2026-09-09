@@ -46,7 +46,10 @@ namespace MaterialLabelPrinter.App
                 new FieldDefinition("本张数量", "本张数量", "当前标签数量", "300"),
                 new FieldDefinition("总数量", "总数量", "原始总数量", "1000"),
                 new FieldDefinition("标签序号", "标签序号", "当前标签序号", "1"),
-                new FieldDefinition("标签总张数", "标签总张数", "当前明细标签总张数", "4")
+                new FieldDefinition("标签总张数", "标签总张数", "当前明细标签总张数", "4"),
+                new FieldDefinition("日期", "日期", "程序生成日期，格式为 yyMMdd", "260908"),
+                new FieldDefinition("流水号", "流水号", "程序生成的三位流水号", "001"),
+                new FieldDefinition("流转张数", "流转张数", "当前标签序号/标签总数", "1/4")
             };
         }
 
@@ -126,6 +129,7 @@ namespace MaterialLabelPrinter.App
         private DynamicOrderRow CreateEmptyRowForCurrentProfile()
         {
             var row = new DynamicOrderRow();
+            row.ApplyGeneratedDefaults();
             if (_currentProfile != null)
             {
                 foreach (var field in _currentProfile.Fields)
@@ -179,6 +183,7 @@ namespace MaterialLabelPrinter.App
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (_isClosing) return;
                 if (e.Row.Item is FieldDefinitionConfig field)
                 {
                     SyncEditedProfileField(field, _editingProfileFieldKey, _editingProfileFieldDisplayName);
@@ -253,6 +258,7 @@ namespace MaterialLabelPrinter.App
                 ProfileFieldsGrid.ScrollIntoView(field);
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
+                    if (_isClosing) return;
                     var keyColumn = ProfileFieldsGrid.Columns.FirstOrDefault(column => Equals(column.Header, "字段Key")) ?? ProfileFieldsGrid.Columns.FirstOrDefault();
                     if (keyColumn == null) return;
                     ProfileFieldsGrid.CurrentCell = new DataGridCellInfo(field, keyColumn);

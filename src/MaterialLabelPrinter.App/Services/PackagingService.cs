@@ -54,10 +54,12 @@ namespace MaterialLabelPrinter.App.Services
 
         public static IReadOnlyList<DynamicPrintLabel> Split(DynamicOrderRow row)
         {
+            row.ApplyGeneratedDefaults();
             if (!row.包装量.HasValue || row.包装量.Value <= 0)
             {
                 row.打印张数 = 0;
                 row.拆分数量 = "";
+                row.流转张数 = "";
                 return Array.Empty<DynamicPrintLabel>();
             }
 
@@ -67,6 +69,7 @@ namespace MaterialLabelPrinter.App.Services
             {
                 row.打印张数 = 0;
                 row.拆分数量 = "";
+                row.流转张数 = "";
                 return Array.Empty<DynamicPrintLabel>();
             }
 
@@ -74,6 +77,7 @@ namespace MaterialLabelPrinter.App.Services
             {
                 row.打印张数 = 0;
                 row.拆分数量 = "";
+                row.流转张数 = "";
                 return Array.Empty<DynamicPrintLabel>();
             }
 
@@ -101,6 +105,7 @@ namespace MaterialLabelPrinter.App.Services
 
             row.打印张数 = labels.Count;
             row.拆分数量 = string.Join(",", labels.Select(x => x.Quantity.ToString("0.##")));
+            row.流转张数 = labels.Count > 0 ? $"1/{labels.Count}" : "";
             return labels;
         }
     }

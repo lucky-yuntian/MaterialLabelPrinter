@@ -195,7 +195,11 @@ namespace MaterialLabelPrinter.App.Services
             row["本张数量"] = label.Quantity.ToString("0.##");
             row["标签序号"] = label.LabelIndex.ToString();
             row["标签总张数"] = label.LabelTotal.ToString();
+            row["流转张数"] = label.流转张数;
             row.包装量 = label.SourceRow.包装量;
+            row.日期 = label.SourceRow.日期;
+            row.流水号 = label.SourceRow.流水号;
+            row.流转张数 = label.流转张数;
             row.打印张数 = label.SourceRow.打印张数;
             row.拆分数量 = label.SourceRow.拆分数量;
             return row;

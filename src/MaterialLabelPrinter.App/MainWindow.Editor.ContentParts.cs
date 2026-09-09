@@ -15,6 +15,7 @@ namespace MaterialLabelPrinter.App
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (_isClosing) return;
                 SaveCurrentContentParts();
                 if (_selectedElement != null)
                 {

@@ -148,11 +148,21 @@ namespace MaterialLabelPrinter.App
 
         private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
         {
-            if (WindowState == WindowState.Maximized) return;
-            if (Width >= MinWidth && Height >= MinHeight)
+            if (_isClosing) return;
+            _isClosing = true;
+            try
             {
-                _settingsService.WindowWidth = Width;
-                _settingsService.WindowHeight = Height;
+                if (WindowState == WindowState.Maximized) return;
+                if (Width >= MinWidth && Height >= MinHeight)
+                {
+                    _settingsService.WindowWidth = Width;
+                    _settingsService.WindowHeight = Height;
+                }
+            }
+            catch (Exception ex)
+            {
+                // 关闭阶段不能让窗口尺寸设置异常阻止进程退出。
+                System.Diagnostics.Debug.WriteLine("保存窗口尺寸失败：" + ex);
             }
         }
 

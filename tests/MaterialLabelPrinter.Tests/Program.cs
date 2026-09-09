@@ -18,6 +18,7 @@ namespace MaterialLabelPrinter.Tests
             {
                 Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
                 RunCoreTests();
+                RunGeneratedFieldTests();
                 RunExcelSampleTests();
                 Console.WriteLine("All parser, packaging, layout, and printing checks passed.");
                 return 0;
@@ -46,6 +47,7 @@ namespace MaterialLabelPrinter.Tests
                 AssertEqual(expectedQuantities[index], printRow["本张数量"], "split print row per-label quantity");
                 AssertEqual("89", printRow["包装量"], "split print row package quantity");
                 AssertEqual("300", printRow["总数量"], "split print row total quantity");
+                AssertEqual((index + 1) + "/4", printRow["流转张数"], "split print row flow number");
             }
 
             var printTemplate = new LabelTemplate
@@ -117,6 +119,27 @@ namespace MaterialLabelPrinter.Tests
                 RunUpdateServiceTests();
                 RunTemplateMigrationTests();
                 RunPrintDeviceTests();
+        }
+
+        private static void RunGeneratedFieldTests()
+        {
+            var row = new DynamicOrderRow();
+            row["数量"] = "300";
+            row.ApplyGeneratedDefaults();
+            AssertEqual(300, row.包装量, "default package quantity");
+            Assert(row.日期.Length == 6 && row.日期.All(char.IsDigit), "generated date format");
+            AssertEqual("001", row.流水号, "default serial number");
+
+            row.流水号 = "017";
+            row.ApplyGeneratedDefaults();
+            AssertEqual("017", row.流水号, "edited serial number remains");
+            AssertEqual("300", row.ToFieldValues()["包装量"], "generated package field value");
+            AssertEqual(row.日期, row.ToFieldValues()["日期"], "generated date field value");
+            AssertEqual("017", row.ToFieldValues()["流水号"], "generated serial field value");
+
+            var labels = PackagingService.Split(row);
+            AssertEqual("1/1", labels[0].流转张数, "single label flow number");
+            AssertEqual("1/1", PrintService.CreatePrintRow(labels[0])["流转张数"], "print flow field value");
         }
 
         private static void RunPrintDeviceTests()

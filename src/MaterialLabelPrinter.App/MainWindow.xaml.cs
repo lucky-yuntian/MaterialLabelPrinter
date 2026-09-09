@@ -54,6 +54,7 @@ namespace MaterialLabelPrinter.App
         private bool _syncingProfileSelection;
         private bool _syncingTemplateSelection;
         private bool _syncingNavigation;
+        private bool _isClosing;
         private bool _restoringRowsColumnOrder;
         private AxisSnap? _activeVerticalSnap;
         private AxisSnap? _activeHorizontalSnap;

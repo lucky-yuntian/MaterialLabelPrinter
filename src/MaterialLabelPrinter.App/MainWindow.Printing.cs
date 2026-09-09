@@ -51,11 +51,16 @@ namespace MaterialLabelPrinter.App
             try
             {
                 _currentDocument = _excelParser.Parse(fileName, _currentProfile);
+                foreach (var row in _currentDocument.Rows)
+                {
+                    row.ApplyGeneratedDefaults();
+                }
                 RowsGrid.ItemsSource = _currentDocument.Rows;
                 RebuildRowsGridColumns();
                 RefreshProfileFieldsView();
                 ParseInfoText.Text = _currentDocument.ParseMessage;
                 StatusText.Text = Path.GetFileName(fileName) + " 已导入。";
+                RebuildLabels();
                 RefreshDefaultRowSelection();
                 SyncLabelGrid();
                 PreviewCurrentLabel();
@@ -245,6 +250,9 @@ namespace MaterialLabelPrinter.App
             var validKeys = new HashSet<string>(_currentProfile.Fields.Select(field => field.Key), StringComparer.Ordinal)
             {
                 "包装量",
+                "日期",
+                "流水号",
+                "流转张数",
                 "打印张数",
                 "拆分数量"
             };
@@ -367,6 +375,7 @@ namespace MaterialLabelPrinter.App
         {
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (_isClosing) return;
                 if (e.Row.Item is DynamicOrderRow row)
                 {
                     PackagingService.Split(row);
@@ -375,6 +384,46 @@ namespace MaterialLabelPrinter.App
                 SyncLabelGrid();
                 PreviewCurrentLabel();
             }));
+        }
+
+        private void RowsGrid_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            // 包装量是高频修改字段，单击即进入编辑并全选，便于直接输入新数值。
+            if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject source)
+            {
+                return;
+            }
+
+            var cell = FindVisualParent<DataGridCell>(source);
+            if (cell?.Column?.SortMemberPath != "包装量" || cell.DataContext is not DynamicOrderRow row)
+            {
+                return;
+            }
+
+            RowsGrid.CurrentCell = new DataGridCellInfo(row, cell.Column);
+            RowsGrid.BeginEdit();
+            e.Handled = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_isClosing) return;
+                if (FindVisualChild<TextBox>(cell) is { } textBox)
+                {
+                    textBox.Focus();
+                    textBox.SelectAll();
+                }
+            }), System.Windows.Threading.DispatcherPriority.Input);
+        }
+
+        private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+        {
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, index);
+                if (child is T value) return value;
+                if (FindVisualChild<T>(child) is { } nested) return nested;
+            }
+
+            return null;
         }
 
         private void RowsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -441,6 +490,7 @@ namespace MaterialLabelPrinter.App
 
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                if (_isClosing) return;
                 var firstEditableColumn = RowsGrid.Columns.FirstOrDefault(column => !column.IsReadOnly);
                 if (firstEditableColumn == null) return;
                 RowsGrid.CurrentCell = new DataGridCellInfo(row, firstEditableColumn);

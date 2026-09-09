@@ -267,6 +267,7 @@
                                                       ItemsSource="{Binding Rows}"
                                                       LoadingRow="NumberedGrid_LoadingRow"
                                                       PreviewMouseRightButtonDown="RowsGrid_PreviewMouseRightButtonDown"
+                                                      PreviewMouseDown="RowsGrid_PreviewMouseDown"
                                                       ContextMenuOpening="RowsGrid_ContextMenuOpening"
                                                       PreviewKeyDown="RowsGrid_PreviewKeyDown"
                                                       SelectionChanged="RowsGrid_SelectionChanged"
@@ -290,6 +291,7 @@
                                                     <DataGridTextColumn Header="序号" IsReadOnly="True" Binding="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Header}" Width="Auto" MinWidth="44" />
                                                     <DataGridTextColumn Header="标签序号" Binding="{Binding LabelIndex}" Width="Auto" MinWidth="72" />
                                                     <DataGridTextColumn Header="标签总数" Binding="{Binding LabelTotal}" Width="Auto" MinWidth="72" />
+                                                    <DataGridTextColumn Header="流转张数" Binding="{Binding 流转张数}" Width="Auto" MinWidth="88" />
                                                     <DataGridTextColumn Header="数量" Binding="{Binding Quantity}" Width="Auto" MinWidth="80" />
                                                 </DataGrid.Columns>
                                             </DataGrid>

@@ -121,6 +121,7 @@
                                       ScrollViewer.HorizontalScrollBarVisibility="Auto"
                                       ScrollViewer.VerticalScrollBarVisibility="Auto"
                                       LoadingRow="RowsGrid_LoadingRow"
+                                      PreviewMouseDown="RowsGrid_PreviewMouseDown"
                                       CellEditEnding="RowsGrid_CellEditEnding"
                                       SelectionChanged="RowsGrid_SelectionChanged">
                             </DataGrid>

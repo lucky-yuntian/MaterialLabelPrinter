@@ -5,6 +5,8 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
 using Microsoft.Win32;
 using MaterialLabelPrinter.App.Models;
 using MaterialLabelPrinter.App.Services;
@@ -109,11 +111,15 @@ namespace MaterialLabelPrinter.External
             {
                 if (_profile == null) return;
                 _document = _excelParser.Parse(path, _profile);
+                foreach (var row in _document.Rows)
+                {
+                    row.ApplyGeneratedDefaults();
+                }
                 _selectedRow = _document.Rows.FirstOrDefault();
                 RowsGrid.ItemsSource = _document.Rows;
                 BuildRowsColumns();
                 RebuildLabels();
-                ParseInfoText.Text = _document.ParseMessage + " 请填写每行包装量。";
+                ParseInfoText.Text = _document.ParseMessage + " 包装量已按数量初始化，可直接单击修改。";
                 StatusText.Text = Path.GetFileName(path) + " 已导入。";
                 RefreshPreview();
             }
@@ -138,7 +144,7 @@ namespace MaterialLabelPrinter.External
                     Path = new PropertyPath("Header")
                 }
             });
-            RowsGrid.Columns.Add(CreateColumn("包装量", "包装量", false, 82));
+            RowsGrid.Columns.Add(CreatePackageColumn());
             if (_profile == null) return;
             foreach (var field in _profile.Fields.OrderBy(x => x.SortOrder))
             {
@@ -148,8 +154,21 @@ namespace MaterialLabelPrinter.External
                     true,
                     110));
             }
+            RowsGrid.Columns.Add(CreateColumn("日期", "日期", false, 72));
+            RowsGrid.Columns.Add(CreateColumn("流水号", "流水号", false, 72));
+            RowsGrid.Columns.Add(CreateColumn("流转张数", "流转张数", true, 88));
             RowsGrid.Columns.Add(CreateColumn("打印张数", "打印张数", true, 82));
             RowsGrid.Columns.Add(CreateColumn("拆分数量", "拆分数量", true, 120));
+        }
+
+        private DataGridTextColumn CreatePackageColumn()
+        {
+            var column = CreateColumn("包装量", "包装量", false, 82);
+            var style = new Style(typeof(TextBlock), (Style)Application.Current.FindResource("GridCellTextBlockStyle"));
+            style.Setters.Add(new Setter(TextBlock.ForegroundProperty, new SolidColorBrush(Color.FromRgb(37, 99, 235))));
+            style.Setters.Add(new Setter(TextBlock.FontWeightProperty, FontWeights.Bold));
+            column.ElementStyle = style;
+            return column;
         }
 
         private static DataGridTextColumn CreateColumn(string header, string path, bool readOnly, double minWidth)
@@ -185,6 +204,55 @@ namespace MaterialLabelPrinter.External
         {
             _selectedRow = RowsGrid.SelectedItem as DynamicOrderRow;
             RefreshPreview();
+        }
+
+        private void RowsGrid_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+        {
+            // 外发版与主程序保持相同的包装量快捷编辑行为。
+            if (e.ChangedButton != MouseButton.Left || e.OriginalSource is not DependencyObject source)
+            {
+                return;
+            }
+
+            var cell = FindVisualParent<DataGridCell>(source);
+            if (cell?.Column?.SortMemberPath != "包装量" || cell.DataContext is not DynamicOrderRow row)
+            {
+                return;
+            }
+
+            RowsGrid.CurrentCell = new DataGridCellInfo(row, cell.Column);
+            RowsGrid.BeginEdit();
+            e.Handled = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (FindVisualChild<TextBox>(cell) is { } textBox)
+                {
+                    textBox.Focus();
+                    textBox.SelectAll();
+                }
+            }), System.Windows.Threading.DispatcherPriority.Input);
+        }
+
+        private static T? FindVisualParent<T>(DependencyObject? source) where T : DependencyObject
+        {
+            for (var current = source; current != null; current = VisualTreeHelper.GetParent(current))
+            {
+                if (current is T value) return value;
+            }
+
+            return null;
+        }
+
+        private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+        {
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+            {
+                var child = VisualTreeHelper.GetChild(parent, index);
+                if (child is T value) return value;
+                if (FindVisualChild<T>(child) is { } nested) return nested;
+            }
+
+            return null;
         }
 
         private void RebuildLabels()

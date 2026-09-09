@@ -106,13 +106,21 @@ namespace MaterialLabelPrinter.App
         private void SaveTemplateButton_Click(object sender, RoutedEventArgs e)
         {
             if (_currentTemplate == null) return;
-            if (!TrySyncCurrentTemplateFromEditor()) return;
-            _templateService.SaveTemplate(_currentTemplate);
-            _templates = _templateService.LoadTemplates();
-            SettingsTemplateCombo.ItemsSource = _templates;
-            PrintTemplateCombo.ItemsSource = _templates;
-            SelectTemplate(_templates.FirstOrDefault(x => x.Id == _currentTemplate.Id) ?? _templates.FirstOrDefault());
-            StatusText.Text = "模板已保存。";
+            try
+            {
+                if (!TrySyncCurrentTemplateFromEditor()) return;
+                _templateService.SaveTemplate(_currentTemplate);
+                _templates = _templateService.LoadTemplates();
+                SettingsTemplateCombo.ItemsSource = _templates;
+                PrintTemplateCombo.ItemsSource = _templates;
+                SelectTemplate(_templates.FirstOrDefault(x => x.Id == _currentTemplate.Id) ?? _templates.FirstOrDefault());
+                StatusText.Text = "模板已保存。";
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "模板保存失败：" + ex.Message;
+                MessageBox.Show(StatusText.Text, "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void SaveAsTemplateButton_Click(object sender, RoutedEventArgs e)
@@ -166,8 +174,15 @@ namespace MaterialLabelPrinter.App
             if (_currentTemplate == null) return false;
             CommitCurrentContentPartEdit();
             _currentTemplate.Name = TemplateNameBox.Text.Trim();
-            _currentTemplate.PrintWidthMm = Math.Max(1, ParseDouble(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm));
-            _currentTemplate.PrintHeightMm = Math.Max(1, ParseDouble(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm));
+            if (!TryParsePositiveDimension(TemplatePrintWidthBox.Text, _currentTemplate.PrintWidthMm, out var width)
+                || !TryParsePositiveDimension(TemplatePrintHeightBox.Text, _currentTemplate.PrintHeightMm, out var height))
+            {
+                MessageBox.Show("模板宽度和高度必须是有限的正数。", "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Information);
+                return false;
+            }
+
+            _currentTemplate.PrintWidthMm = width;
+            _currentTemplate.PrintHeightMm = height;
             SyncTemplatePaperSize(_currentTemplate);
             ApplyTemplateCanvasSize(_currentTemplate);
             RefreshAllEditorElementLayouts();
@@ -222,5 +237,11 @@ namespace MaterialLabelPrinter.App
         }
 
         private static double MmToDip(double mm) => mm * DipsPerMm;
+
+        private static bool TryParsePositiveDimension(string text, double fallback, out double value)
+        {
+            value = ParseDouble(text, fallback);
+            return value > 0 && !double.IsNaN(value) && !double.IsInfinity(value);
+        }
     }
 }
