@@ -124,6 +124,7 @@ namespace MaterialLabelPrinter.App
             try
             {
                 RowsHideEmptyFieldsCheckBox.IsChecked = _settingsService.HideEmptyFieldsInRows;
+                MergeImportsCheckBox.IsChecked = _settingsService.MergeImports;
                 ProfileHideEmptyFieldsCheckBox.IsChecked = _settingsService.HideEmptyFieldsInProfile;
                 HideEmptyFieldsCheckBox.IsChecked = _settingsService.HideEmptyFieldsInProfile;
             }
@@ -187,15 +188,21 @@ namespace MaterialLabelPrinter.App
             try
             {
                 var printerNames = NativePrinterMediaService.GetInstalledPrinterNames();
-                DriverPrinterCombo.ItemsSource = printerNames;
-                var savedPrinterName = printerNames.FirstOrDefault(x =>
-                    string.Equals(x, _settingsService.SavedPrinterProfileName, StringComparison.OrdinalIgnoreCase));
+                var savedName = _settingsService.SavedPrinterProfileName?.Trim() ?? string.Empty;
+                var choices = printerNames.ToList();
+                if (!string.IsNullOrWhiteSpace(savedName)
+                    && !choices.Any(x => string.Equals(x, savedName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    // 网络队列暂时未被系统枚举时仍保留已保存的名称，避免控件显示为空。
+                    choices.Insert(0, savedName);
+                }
+                DriverPrinterCombo.ItemsSource = choices;
+                var savedPrinterName = choices.FirstOrDefault(x =>
+                    string.Equals(x, savedName, StringComparison.OrdinalIgnoreCase));
                 DriverPrinterCombo.SelectedItem = savedPrinterName;
-                // 可编辑下拉框不会因 SelectedItem 自动回填文本，网络打印机必须显式同步到 Text。
-                DriverPrinterCombo.Text = savedPrinterName ?? _settingsService.SavedPrinterProfileName ?? string.Empty;
-                DriverSettingsStatusText.Text = string.IsNullOrWhiteSpace(_settingsService.SavedPrinterProfileName)
+                DriverSettingsStatusText.Text = string.IsNullOrWhiteSpace(savedName)
                     ? "尚未保存打印机驱动配置。"
-                    : "已保存：" + _settingsService.SavedPrinterProfileName;
+                    : "已保存驱动配置：" + savedName;
             }
             catch (Exception ex) { DriverSettingsStatusText.Text = "读取打印机列表失败：" + ex.Message; }
         }

@@ -12,6 +12,7 @@ namespace MaterialLabelPrinter.App.Services
         private const string HideEmptyFieldsKey = "HideEmptyFields";
         private const string HideEmptyFieldsInRowsKey = "HideEmptyFieldsInRows";
         private const string HideEmptyFieldsInProfileKey = "HideEmptyFieldsInProfile";
+        private const string MergeImportsKey = "MergeImports";
         private const string WindowWidthKey = "WindowWidth";
         private const string WindowHeightKey = "WindowHeight";
         private const string UpdateServerUrlKey = "UpdateServerUrl";
@@ -23,20 +24,28 @@ namespace MaterialLabelPrinter.App.Services
 
         public bool HideEmptyFields
         {
-            get => string.Equals(Get(HideEmptyFieldsKey, "false"), "true", StringComparison.OrdinalIgnoreCase);
+            get => string.Equals(Get(HideEmptyFieldsKey, "true"), "true", StringComparison.OrdinalIgnoreCase);
             set => Set(HideEmptyFieldsKey, value ? "true" : "false");
         }
 
         public bool HideEmptyFieldsInRows
         {
-            get => string.Equals(Get(HideEmptyFieldsInRowsKey, Get(HideEmptyFieldsKey, "false")), "true", StringComparison.OrdinalIgnoreCase);
+            // 新安装默认隐藏空字段；已有用户保存的值仍按保存值恢复。
+            get => string.Equals(Get(HideEmptyFieldsInRowsKey, Get(HideEmptyFieldsKey, "true")), "true", StringComparison.OrdinalIgnoreCase);
             set => Set(HideEmptyFieldsInRowsKey, value ? "true" : "false");
         }
 
         public bool HideEmptyFieldsInProfile
         {
-            get => string.Equals(Get(HideEmptyFieldsInProfileKey, Get(HideEmptyFieldsKey, "false")), "true", StringComparison.OrdinalIgnoreCase);
+            get => string.Equals(Get(HideEmptyFieldsInProfileKey, Get(HideEmptyFieldsKey, "true")), "true", StringComparison.OrdinalIgnoreCase);
             set => Set(HideEmptyFieldsInProfileKey, value ? "true" : "false");
+        }
+
+        /// <summary>控制后续 Excel 导入是否追加到当前数据列表。</summary>
+        public bool MergeImports
+        {
+            get => string.Equals(Get(MergeImportsKey, "false"), "true", StringComparison.OrdinalIgnoreCase);
+            set => Set(MergeImportsKey, value ? "true" : "false");
         }
 
         public double WindowWidth

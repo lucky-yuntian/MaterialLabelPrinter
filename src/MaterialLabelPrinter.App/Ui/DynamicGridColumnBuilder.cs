@@ -56,9 +56,33 @@ namespace MaterialLabelPrinter.App.Ui
                 minWidth: 44,
                 key: "__row_number"));
 
+            // 业务高频字段固定紧跟选择和序号，确保列表默认顺序为：选择、序号、包装量、装箱量、业务字段。
+            var packageColumn = CreateTextColumn(
+                "包装量",
+                new Binding("包装量")
+                {
+                    Mode = BindingMode.TwoWay,
+                    UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+                },
+                isReadOnly: false,
+                minWidth: 80,
+                key: "包装量");
+            packageColumn.ElementStyle = _packageCellStyle;
+            grid.Columns.Add(packageColumn);
+
+            var boxColumn = CreateTextColumn(
+                "装箱量",
+                new Binding("装箱量") { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged },
+                isReadOnly: false,
+                minWidth: 80,
+                key: "装箱量");
+            boxColumn.ElementStyle = _packageCellStyle;
+            grid.Columns.Add(boxColumn);
+
             foreach (var field in profile.Fields.OrderBy(x => x.SortOrder))
             {
-                if (field.Key == "日期" || field.Key == "流水号" || field.Key == "流转张数" || field.Key == "装箱流转张数")
+                if (field.Key == "包装量" || field.Key == "装箱量"
+                    || field.Key == "日期" || field.Key == "流水号" || field.Key == "流转张数" || field.Key == "装箱流转张数")
                 {
                     continue;
                 }
@@ -81,26 +105,6 @@ namespace MaterialLabelPrinter.App.Ui
                     key: field.Key));
             }
 
-            var packageColumn = CreateTextColumn(
-                "包装量",
-                new Binding("包装量")
-                {
-                    Mode = BindingMode.TwoWay,
-                    UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
-                },
-                isReadOnly: false,
-                minWidth: 80,
-                key: "包装量");
-            packageColumn.ElementStyle = _packageCellStyle;
-            grid.Columns.Add(packageColumn);
-            var boxColumn = CreateTextColumn(
-                "装箱量",
-                new Binding("装箱量") { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged },
-                isReadOnly: false,
-                minWidth: 80,
-                key: "装箱量");
-            boxColumn.ElementStyle = _packageCellStyle;
-            grid.Columns.Add(boxColumn);
             grid.Columns.Add(CreateTextColumn("日期", new Binding("日期"), isReadOnly: false, minWidth: 72, key: "日期"));
             grid.Columns.Add(CreateTextColumn("流水号", new Binding("流水号"), isReadOnly: false, minWidth: 72, key: "流水号"));
             grid.Columns.Add(CreateTextColumn("流转张数", new Binding("流转张数"), isReadOnly: true, minWidth: 88, key: "流转张数"));

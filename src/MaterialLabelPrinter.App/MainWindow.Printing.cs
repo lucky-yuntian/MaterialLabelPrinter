@@ -50,17 +50,37 @@ namespace MaterialLabelPrinter.App
 
             try
             {
-                _currentDocument = _excelParser.Parse(fileName, _currentProfile);
-                foreach (var row in _currentDocument.Rows)
+                var importedDocument = _excelParser.Parse(fileName, _currentProfile);
+                foreach (var row in importedDocument.Rows)
                 {
                     row.ApplyGeneratedDefaults();
                 }
+                if (importedDocument.Rows.Count == 0)
+                {
+                    MessageBox.Show("未从文件中解析到可导入的数据行。", "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                if (_settingsService.MergeImports && _currentDocument.Rows.Count > 0)
+                {
+                    foreach (var row in importedDocument.Rows)
+                    {
+                        _currentDocument.Rows.Add(row);
+                    }
+                    _currentDocument.ParseMessage = $"已合并导入 {Path.GetFileName(fileName)}，当前共 {_currentDocument.Rows.Count} 行。";
+                    StatusText.Text = Path.GetFileName(fileName) + " 已追加导入。";
+                }
+                else
+                {
+                    _currentDocument = importedDocument;
+                    StatusText.Text = Path.GetFileName(fileName) + " 已导入。";
+                }
+
                 RowsGrid.ItemsSource = _currentDocument.Rows;
                 RebuildRowsGridColumns();
                 UpdateRowSelectionHeader();
                 RefreshProfileFieldsView();
                 ParseInfoText.Text = _currentDocument.ParseMessage;
-                StatusText.Text = Path.GetFileName(fileName) + " 已导入。";
                 RebuildLabels();
                 RefreshDefaultRowSelection();
                 SyncLabelGrid();
@@ -182,9 +202,19 @@ namespace MaterialLabelPrinter.App
                     orderedColumns.Add(numberColumn);
                 }
 
+                if (columnsByKey.TryGetValue("包装量", out var packageColumn))
+                {
+                    orderedColumns.Add(packageColumn);
+                }
+
+                if (columnsByKey.TryGetValue("装箱量", out var boxColumn))
+                {
+                    orderedColumns.Add(boxColumn);
+                }
+
                 foreach (var key in savedKeys)
                 {
-                    if (!string.Equals(key, "__row_number", StringComparison.Ordinal) && columnsByKey.TryGetValue(key, out var column))
+                    if (key != "__row_number" && key != "包装量" && key != "装箱量" && columnsByKey.TryGetValue(key, out var column))
                     {
                         orderedColumns.Add(column);
                     }
@@ -199,9 +229,10 @@ namespace MaterialLabelPrinter.App
                 var fieldEndIndex = orderedColumns.FindLastIndex(column =>
                     column.SortMemberPath != "__row_number"
                     && column.SortMemberPath != "包装量"
+                    && column.SortMemberPath != "装箱量"
                     && column.SortMemberPath != "打印张数"
                     && column.SortMemberPath != "拆分数量");
-                var insertionIndex = fieldEndIndex < 0 ? Math.Min(2, orderedColumns.Count) : fieldEndIndex + 1;
+                var insertionIndex = fieldEndIndex < 0 ? Math.Min(4, orderedColumns.Count) : fieldEndIndex + 1;
                 orderedColumns.InsertRange(insertionIndex, missingFieldColumns);
                 orderedColumns.AddRange(RowsGrid.Columns.Where(column => !orderedColumns.Contains(column)));
                 for (var index = 0; index < orderedColumns.Count; index++)

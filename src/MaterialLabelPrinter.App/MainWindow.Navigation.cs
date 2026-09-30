@@ -35,9 +35,15 @@ namespace MaterialLabelPrinter.App
             RootTabs.SelectedIndex = 2;
         }
 
+        private void MergeImportsCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (IsUpdatingUi) return;
+            _settingsService.MergeImports = MergeImportsCheckBox.IsChecked == true;
+        }
+
         private void OpenDriverSettingsButton_Click(object sender, RoutedEventArgs e)
         {
-            var printerName = DriverPrinterCombo.Text.Trim();
+            var printerName = (DriverPrinterCombo.SelectedItem as string ?? string.Empty).Trim();
             if (string.IsNullOrWhiteSpace(printerName))
             {
                 DriverSettingsStatusText.Text = "请先选择打印机。";
@@ -47,7 +53,7 @@ namespace MaterialLabelPrinter.App
             {
                 var bytes = NativePrinterMediaService.ShowDriverSettings(new System.Windows.Interop.WindowInteropHelper(this).Handle, printerName);
                 _settingsService.SavePrinterDevMode(printerName, Convert.ToBase64String(bytes));
-                DriverSettingsStatusText.Text = "已保存驱动配置：" + printerName;
+                LoadDriverPrinters();
             }
             catch (Exception ex) { DriverSettingsStatusText.Text = ex.Message; }
         }
