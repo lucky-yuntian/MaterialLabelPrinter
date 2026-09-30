@@ -16,6 +16,8 @@ namespace MaterialLabelPrinter.App.Services
         private const string WindowHeightKey = "WindowHeight";
         private const string UpdateServerUrlKey = "UpdateServerUrl";
         private const string UpdateAppIdKey = "UpdateAppId";
+        private const string PrinterProfileNameKey = "PrinterDriverProfile.Name";
+        private const string PrinterProfileDevModeKey = "PrinterDriverProfile.DevMode";
         private static readonly object UpdateSettingsLock = new object();
         private UpdateSettingsFile? _updateSettings;
 
@@ -55,7 +57,7 @@ namespace MaterialLabelPrinter.App.Services
             set
             {
                 var settings = LoadUpdateSettings();
-                settings.ServerUrl = string.IsNullOrWhiteSpace(value) ? "http://localhost:5189" : value.Trim();
+                settings.ServerUrl = string.IsNullOrWhiteSpace(value) ? "http://192.168.110.20:5189" : value.Trim();
                 SaveUpdateSettings(settings);
             }
         }
@@ -66,9 +68,40 @@ namespace MaterialLabelPrinter.App.Services
             set
             {
                 var settings = LoadUpdateSettings();
-                settings.AppId = string.IsNullOrWhiteSpace(value) ? "material-label-printer" : value.Trim();
+                settings.AppId = string.IsNullOrWhiteSpace(value) ? "MaterialLabelPrinter" : value.Trim();
                 SaveUpdateSettings(settings);
             }
+        }
+
+        /// <summary>已保存驱动配置对应的打印机名称。</summary>
+        public string SavedPrinterProfileName => Get(PrinterProfileNameKey, "");
+
+        /// <summary>读取当前打印机的完整 DEVMODE。</summary>
+        public string GetSavedPrinterDevMode(string printerName)
+        {
+            if (string.IsNullOrWhiteSpace(printerName) || !string.Equals(printerName, SavedPrinterProfileName, StringComparison.OrdinalIgnoreCase)) return "";
+            return Get(PrinterProfileDevModeKey, "");
+        }
+
+        /// <summary>读取保存的打印机名称，不要求目标打印机已出现在枚举列表中。</summary>
+        public string GetSavedPrinterDevModeForQueue(string printerName)
+        {
+            return GetSavedPrinterDevMode(printerName);
+        }
+
+        /// <summary>保存当前打印机的完整 DEVMODE。</summary>
+        public void SavePrinterDevMode(string printerName, string base64)
+        {
+            if (string.IsNullOrWhiteSpace(printerName) || string.IsNullOrWhiteSpace(base64)) throw new ArgumentException("打印机名称和驱动配置不能为空。");
+            Set(PrinterProfileNameKey, printerName.Trim());
+            Set(PrinterProfileDevModeKey, base64.Trim());
+        }
+
+        /// <summary>清除已保存的驱动配置。</summary>
+        public void ClearPrinterDevMode()
+        {
+            Set(PrinterProfileNameKey, "");
+            Set(PrinterProfileDevModeKey, "");
         }
 
         internal static string UpdateSettingsPath

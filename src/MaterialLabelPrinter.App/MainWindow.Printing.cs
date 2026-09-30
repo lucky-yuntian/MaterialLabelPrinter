@@ -57,6 +57,7 @@ namespace MaterialLabelPrinter.App
                 }
                 RowsGrid.ItemsSource = _currentDocument.Rows;
                 RebuildRowsGridColumns();
+                UpdateRowSelectionHeader();
                 RefreshProfileFieldsView();
                 ParseInfoText.Text = _currentDocument.ParseMessage;
                 StatusText.Text = Path.GetFileName(fileName) + " 已导入。";
@@ -171,6 +172,11 @@ namespace MaterialLabelPrinter.App
                     .GroupBy(column => column.SortMemberPath, StringComparer.Ordinal)
                     .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
                 var orderedColumns = new List<DataGridColumn>();
+                if (columnsByKey.TryGetValue("__selected", out var selectionColumn))
+                {
+                    orderedColumns.Add(selectionColumn);
+                }
+
                 if (columnsByKey.TryGetValue("__row_number", out var numberColumn))
                 {
                     orderedColumns.Add(numberColumn);
@@ -213,12 +219,15 @@ namespace MaterialLabelPrinter.App
         {
             if (_restoringRowsColumnOrder || _currentProfile == null || _currentProfile.Id <= 0) return;
             var numberColumn = RowsGrid.Columns.FirstOrDefault(column => column.SortMemberPath == "__row_number");
-            if (numberColumn != null && numberColumn.DisplayIndex != 0)
+            var selectionColumn = RowsGrid.Columns.FirstOrDefault(column => column.SortMemberPath == "__selected");
+            if ((selectionColumn != null && selectionColumn.DisplayIndex != 0)
+                || (numberColumn != null && numberColumn.DisplayIndex != 1))
             {
                 _restoringRowsColumnOrder = true;
                 try
                 {
-                    numberColumn.DisplayIndex = 0;
+                    if (selectionColumn != null) selectionColumn.DisplayIndex = 0;
+                    if (numberColumn != null) numberColumn.DisplayIndex = 1;
                 }
                 finally
                 {
@@ -229,7 +238,9 @@ namespace MaterialLabelPrinter.App
             var keys = RowsGrid.Columns
                 .OrderBy(column => column.DisplayIndex)
                 .Select(column => column.SortMemberPath)
-                .Where(key => !string.IsNullOrWhiteSpace(key) && !string.Equals(key, "__row_number", StringComparison.Ordinal))
+                .Where(key => !string.IsNullOrWhiteSpace(key)
+                    && !string.Equals(key, "__selected", StringComparison.Ordinal)
+                    && !string.Equals(key, "__row_number", StringComparison.Ordinal))
                 .Cast<string>()
                 .ToList();
             _settingsService.SetRowsColumnOrder(_currentProfile.Id, keys);
@@ -250,11 +261,14 @@ namespace MaterialLabelPrinter.App
             var validKeys = new HashSet<string>(_currentProfile.Fields.Select(field => field.Key), StringComparer.Ordinal)
             {
                 "包装量",
+                "装箱量",
                 "日期",
                 "流水号",
                 "流转张数",
                 "打印张数",
                 "拆分数量"
+                , "装箱打印张数"
+                , "装箱拆分数量"
             };
             var keys = _settingsService.GetRowsColumnOrder(_currentProfile.Id)
                 .Where(validKeys.Contains)
@@ -266,21 +280,38 @@ namespace MaterialLabelPrinter.App
         {
             CommitRowsGridEdit();
             RebuildLabels();
+            UpdateRowSelectionHeader();
             SyncLabelGrid();
             StatusText.Text = "已完成包装拆分。";
         }
 
         private List<DynamicPrintLabel> RebuildLabels()
         {
+            var previous = _labels.ToDictionary(x => Tuple.Create(x.SourceRow, x.LabelIndex), x => x.Quantity);
             _labels.Clear();
-            foreach (var row in _currentDocument.Rows)
+            foreach (var row in _currentDocument.Rows.Where(row => row.IsSelected))
             {
                 foreach (var label in PackagingService.Split(row))
                 {
+                    if (previous.TryGetValue(Tuple.Create(label.SourceRow, label.LabelIndex), out var quantity))
+                    {
+                        label.Quantity = quantity;
+                    }
                     _labels.Add(label);
                 }
+                PackagingService.UpdateSplitValues(row, _labels.ToList());
             }
             return _labels.ToList();
+        }
+
+        private List<DynamicPrintLabel> RebuildBoxLabels()
+        {
+            var labels = new List<DynamicPrintLabel>();
+            foreach (var row in _currentDocument.Rows.Where(row => row.IsSelected))
+            {
+                labels.AddRange(PackagingService.SplitBox(row));
+            }
+            return labels;
         }
 
         private void RefreshDefaultRowSelection()
@@ -316,6 +347,7 @@ namespace MaterialLabelPrinter.App
         {
             LabelsGrid.ItemsSource = null;
             LabelsGrid.ItemsSource = _labels;
+            UpdateRowSelectionHeader();
         }
 
         private void NumberedGrid_LoadingRow(object sender, DataGridRowEventArgs e)
@@ -355,12 +387,49 @@ namespace MaterialLabelPrinter.App
             PreviewCurrentLabel();
             try
             {
-                new PrintService().Print(_currentTemplate, labels);
+                new PrintService().Print(
+                    _currentTemplate,
+                    labels,
+                    _settingsService.GetSavedPrinterDevMode,
+                    _settingsService.ClearPrinterDevMode);
                 StatusText.Text = "打印任务已提交到打印机。";
             }
             catch (Exception ex)
             {
                 StatusText.Text = "打印失败：" + ex.Message;
+                MessageBox.Show(StatusText.Text, "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void PrintBoxButton_Click(object sender, RoutedEventArgs e)
+        {
+            ClearEditorSelectionIfNotInSettings();
+            if (_currentTemplate == null)
+            {
+                MessageBox.Show("请先选择打印模板。", "物料标签打印");
+                return;
+            }
+
+            CommitRowsGridEdit();
+            var labels = RebuildBoxLabels();
+            if (labels.Count == 0)
+            {
+                MessageBox.Show("没有可打印的装箱拆分标签，请先填写有效装箱量。", "物料标签打印");
+                return;
+            }
+
+            try
+            {
+                new PrintService().Print(
+                    _currentTemplate,
+                    labels,
+                    _settingsService.GetSavedPrinterDevMode,
+                    _settingsService.ClearPrinterDevMode);
+                StatusText.Text = "装箱量打印任务已提交到打印机。";
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = "装箱量打印失败：" + ex.Message;
                 MessageBox.Show(StatusText.Text, "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -378,10 +447,42 @@ namespace MaterialLabelPrinter.App
                 if (_isClosing) return;
                 if (e.Row.Item is DynamicOrderRow row)
                 {
+                    var key = e.Column?.SortMemberPath;
+                    if (key == "包装量" || key == "数量")
+                    {
+                        _labels.Clear();
+                    }
                     PackagingService.Split(row);
+                    PackagingService.SplitBox(row);
                 }
                 RebuildLabels();
                 SyncLabelGrid();
+                PreviewCurrentLabel();
+            }));
+        }
+
+        private void LabelsGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+        {
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_isClosing || e.Row.Item is not DynamicPrintLabel label) return;
+                if (e.EditingElement is TextBox textBox
+                    && (!decimal.TryParse(textBox.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out var quantity)
+                        && !decimal.TryParse(textBox.Text, NumberStyles.Number, CultureInfo.CurrentCulture, out quantity)
+                        || quantity < 0))
+                {
+                    MessageBox.Show("拆分数量必须是非负数字。", "物料标签打印", MessageBoxButton.OK, MessageBoxImage.Information);
+                    RebuildLabels();
+                    SyncLabelGrid();
+                    return;
+                }
+
+                if (e.EditingElement is TextBox valueBox)
+                {
+                    label.Quantity = decimal.Parse(valueBox.Text, NumberStyles.Number, CultureInfo.CurrentCulture);
+                }
+
+                PackagingService.UpdateSplitValues(label.SourceRow, _labels.ToList());
                 PreviewCurrentLabel();
             }));
         }
@@ -395,7 +496,7 @@ namespace MaterialLabelPrinter.App
             }
 
             var cell = FindVisualParent<DataGridCell>(source);
-            if (cell?.Column?.SortMemberPath != "包装量" || cell.DataContext is not DynamicOrderRow row)
+            if ((cell?.Column?.SortMemberPath != "包装量" && cell?.Column?.SortMemberPath != "装箱量") || cell.DataContext is not DynamicOrderRow row)
             {
                 return;
             }
@@ -430,6 +531,46 @@ namespace MaterialLabelPrinter.App
         {
             _selectedRow = RowsGrid.SelectedItem as DynamicOrderRow;
             PreviewCurrentLabel();
+        }
+
+        private void RowsGrid_SelectedCellsChanged(object sender, SelectedCellsChangedEventArgs e)
+        {
+            UpdateRowSelectionHeader();
+        }
+
+        private void UpdateRowSelectionHeader()
+        {
+            var column = RowsGrid.Columns.FirstOrDefault(x => x.SortMemberPath == "__selected");
+            if (column == null) return;
+            var header = new CheckBox
+            {
+                IsThreeState = true,
+                // 表头复选框与行复选框使用同一套标准外观，避免继承页面的自定义主题。
+                Style = CreateSelectionCheckBoxStyle(),
+                IsChecked = _currentDocument.Rows.Count == 0 ? false :
+                    _currentDocument.Rows.All(x => x.IsSelected) ? true :
+                    _currentDocument.Rows.Any(x => x.IsSelected) ? (bool?)null : false
+            };
+            header.Checked += (_, __) => SetAllRowsSelected(true);
+            header.Unchecked += (_, __) => SetAllRowsSelected(false);
+            header.Indeterminate += (_, __) => { };
+            column.Header = header;
+        }
+
+        private static Style CreateSelectionCheckBoxStyle()
+        {
+            var style = new Style(typeof(CheckBox));
+            style.Setters.Add(new Setter(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center));
+            style.Setters.Add(new Setter(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center));
+            return style;
+        }
+
+        private void SetAllRowsSelected(bool selected)
+        {
+            foreach (var row in _currentDocument.Rows) row.IsSelected = selected;
+            RebuildLabels();
+            SyncLabelGrid();
+            UpdateRowSelectionHeader();
         }
 
         private void RowsGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
@@ -482,6 +623,7 @@ namespace MaterialLabelPrinter.App
         {
             var row = CreateEmptyRowForCurrentProfile();
             _currentDocument.Rows.Add(row);
+            row.IsSelected = true;
             RowsGrid.ItemsSource = _currentDocument.Rows;
             RowsGrid.SelectedItem = row;
             RowsGrid.ScrollIntoView(row);
@@ -509,6 +651,7 @@ namespace MaterialLabelPrinter.App
 
             RefreshRowNumbers(RowsGrid);
             RebuildLabels();
+            UpdateRowSelectionHeader();
             SyncLabelGrid();
             RefreshProfileFieldsView();
             PreviewCurrentLabel();
@@ -533,7 +676,11 @@ namespace MaterialLabelPrinter.App
         private DynamicOrderRow? GetPreviewPrintRow()
         {
             if (_selectedRow == null) return _currentDocument.Rows.FirstOrDefault() ?? _designPreviewRow;
-            var labels = PackagingService.Split(_selectedRow);
+            var labels = _labels.Where(label => ReferenceEquals(label.SourceRow, _selectedRow)).ToList();
+            if (labels.Count == 0)
+            {
+                labels = PackagingService.Split(_selectedRow).ToList();
+            }
             if (labels.Count == 0) return _selectedRow;
             return PrintService.CreatePrintRow(labels[0]);
         }

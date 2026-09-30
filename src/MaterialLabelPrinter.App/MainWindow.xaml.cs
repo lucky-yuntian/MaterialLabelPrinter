@@ -8,6 +8,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Printing;
 using MaterialLabelPrinter.App.Models;
 using MaterialLabelPrinter.App.Services;
 using MaterialLabelPrinter.App.Ui;
@@ -86,8 +87,9 @@ namespace MaterialLabelPrinter.App
         public MainWindow()
         {
             InitializeComponent();
-            RestoreWindowSize();
-            UpdateSettingsUi();
+            // 首屏创建期间不访问数据库，避免旧数据库迁移阻塞窗口显示。
+            Width = 1320;
+            Height = 860;
             FieldDataTypeColumn.ItemsSource = new[]
             {
                 new SelectOption("文本", "Text"),
@@ -129,7 +131,17 @@ namespace MaterialLabelPrinter.App
             {
                 EndUiUpdate();
             }
-            LoadInitialData();
+            try
+            {
+                RestoreWindowSize();
+                UpdateSettingsUi();
+                LoadInitialData();
+            }
+            catch (Exception ex)
+            {
+                // 数据库异常不能阻止窗口显示，保留窗口让用户处理或导出数据库。
+                StatusText.Text = "本地数据库加载失败：" + ex.Message;
+            }
             ShowHomeTab();
             ApplySettingsCardLayout();
             ApplyGridTextTrimmingStyles();
@@ -167,6 +179,25 @@ namespace MaterialLabelPrinter.App
             SelectProfile(defaultProfile);
             SelectTemplate(_templates.FirstOrDefault(x => x.IsDefault) ?? _templates.FirstOrDefault());
             SyncTemplateEditor();
+            LoadDriverPrinters();
+        }
+
+        private void LoadDriverPrinters()
+        {
+            try
+            {
+                var printerNames = NativePrinterMediaService.GetInstalledPrinterNames();
+                DriverPrinterCombo.ItemsSource = printerNames;
+                var savedPrinterName = printerNames.FirstOrDefault(x =>
+                    string.Equals(x, _settingsService.SavedPrinterProfileName, StringComparison.OrdinalIgnoreCase));
+                DriverPrinterCombo.SelectedItem = savedPrinterName;
+                // 可编辑下拉框不会因 SelectedItem 自动回填文本，网络打印机必须显式同步到 Text。
+                DriverPrinterCombo.Text = savedPrinterName ?? _settingsService.SavedPrinterProfileName ?? string.Empty;
+                DriverSettingsStatusText.Text = string.IsNullOrWhiteSpace(_settingsService.SavedPrinterProfileName)
+                    ? "尚未保存打印机驱动配置。"
+                    : "已保存：" + _settingsService.SavedPrinterProfileName;
+            }
+            catch (Exception ex) { DriverSettingsStatusText.Text = "读取打印机列表失败：" + ex.Message; }
         }
 
         private static T? FindVisualParent<T>(DependencyObject? child) where T : DependencyObject

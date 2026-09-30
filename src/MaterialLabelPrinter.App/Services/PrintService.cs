@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using System.Printing;
 using ZXing;
 using MaterialLabelPrinter.App.Models;
+using MaterialLabelPrinter.App.Services;
 
 namespace MaterialLabelPrinter.App.Services
 {
@@ -44,7 +45,11 @@ namespace MaterialLabelPrinter.App.Services
             dialog.PrintDocument(document.DocumentPaginator, "物料标签打印");
         }
 
-        public void Print(LabelTemplate template, System.Collections.Generic.IEnumerable<DynamicPrintLabel> labels)
+        public void Print(
+            LabelTemplate template,
+            System.Collections.Generic.IEnumerable<DynamicPrintLabel> labels,
+            Func<string, string>? getSavedProfile = null,
+            Action? clearSavedProfile = null)
         {
             var labelList = labels.ToList();
             if (labelList.Count == 0) return;
@@ -52,31 +57,41 @@ namespace MaterialLabelPrinter.App.Services
             var pageWidth = MmToDip(template.PrintWidthMm <= 0 ? 100 : template.PrintWidthMm);
             var pageHeight = MmToDip(template.PrintHeightMm <= 0 ? 70 : template.PrintHeightMm);
             var dialog = new PrintDialog();
-            if (dialog.PrintTicket != null)
-            {
-                dialog.PrintTicket.PageMediaSize = new PageMediaSize(pageWidth, pageHeight);
-            }
             if (dialog.ShowDialog() != true) return;
-            if (dialog.PrintQueue == null || dialog.PrintTicket == null)
+            if (dialog.PrintQueue == null)
             {
                 throw new InvalidOperationException("未能从打印机驱动获取有效的打印设置。");
             }
 
-            var mediaValidationError = ValidateSelectedMedia(
-                dialog.PrintTicket.PageMediaSize,
-                dialog.PrintableAreaWidth,
-                dialog.PrintableAreaHeight,
-                pageWidth,
-                pageHeight);
-            if (!string.IsNullOrEmpty(mediaValidationError))
+            dialog.PrintQueue.Refresh();
+            var expectedWidthMm = template.PrintWidthMm <= 0 ? 100 : template.PrintWidthMm;
+            var expectedHeightMm = template.PrintHeightMm <= 0 ? 70 : template.PrintHeightMm;
+            var selectedTicket = dialog.PrintTicket;
+            // 配置按打印机名称绑定，打印对话框选择网络队列后再读取对应的完整 DEVMODE。
+            var savedProfile = getSavedProfile?.Invoke(dialog.PrintQueue.FullName);
+            // 优先复用当前打印机保存的完整 DEVMODE，避免驱动回到 USER 默认纸型。
+            PrintTicket driverTicket;
+            try
             {
-                throw new InvalidOperationException(mediaValidationError);
+                driverTicket = NativePrinterMediaService.CreateDriverTicket(
+                    dialog.PrintQueue, expectedWidthMm, expectedHeightMm, savedProfile);
+            }
+            catch (InvalidOperationException) when (!string.IsNullOrWhiteSpace(savedProfile))
+            {
+                clearSavedProfile?.Invoke();
+                throw new InvalidOperationException(
+                    $"打印机“{dialog.PrintQueue.FullName}”保存的驱动配置已失效，请到“设置 -> 打印机驱动设置”重新选择并保存 70×70 mm 纸型。");
+            }
+
+            if (string.IsNullOrWhiteSpace(savedProfile) && IsMatchingMedia(selectedTicket?.PageMediaSize, expectedWidthMm, expectedHeightMm))
+            {
+                driverTicket = selectedTicket!;
             }
 
             var document = BuildDocument(template, labelList);
             // 使用驱动确认后的票据直接写入队列，防止 PrintDialog 再次套用默认纸张缩放标签。
             var writer = PrintQueue.CreateXpsDocumentWriter(dialog.PrintQueue);
-            writer.Write(document.DocumentPaginator, dialog.PrintTicket);
+            writer.Write(document.DocumentPaginator, driverTicket);
         }
 
         internal static FixedDocument BuildDocument(LabelTemplate template, IEnumerable<DynamicPrintLabel> labels)
@@ -196,12 +211,23 @@ namespace MaterialLabelPrinter.App.Services
             row["标签序号"] = label.LabelIndex.ToString();
             row["标签总张数"] = label.LabelTotal.ToString();
             row["流转张数"] = label.流转张数;
+            row["装箱流转张数"] = label.流转张数;
             row.包装量 = label.SourceRow.包装量;
+            row.装箱量 = label.SourceRow.装箱量;
             row.日期 = label.SourceRow.日期;
             row.流水号 = label.SourceRow.流水号;
             row.流转张数 = label.流转张数;
             row.打印张数 = label.SourceRow.打印张数;
             row.拆分数量 = label.SourceRow.拆分数量;
+            row.装箱打印张数 = label.SourceRow.装箱打印张数;
+            row.装箱拆分数量 = label.SourceRow.装箱拆分数量;
+            row.装箱流转张数 = label.SourceRow.装箱流转张数;
+            if (label.IsBoxSplit)
+            {
+                row["流转张数"] = label.流转张数;
+                row["装箱流转张数"] = label.流转张数;
+                row["装箱量"] = label.SourceRow.装箱量?.ToString() ?? "";
+            }
             return row;
         }
 
@@ -231,6 +257,20 @@ namespace MaterialLabelPrinter.App.Services
             return $"打印机当前纸张为 {DipToMm(selectedWidth):0.##}×{DipToMm(selectedHeight):0.##} mm，"
                 + $"与模板 {DipToMm(expectedWidth):0.##}×{DipToMm(expectedHeight):0.##} mm 不一致。"
                 + "请在打印机首选项中选择对应的标签纸尺寸后重试。";
+        }
+
+        internal static bool IsMatchingMedia(PageMediaSize? selectedMedia, double expectedWidthMm, double expectedHeightMm)
+        {
+            if (selectedMedia?.Width == null || selectedMedia.Height == null
+                || selectedMedia.Width.Value <= 0 || selectedMedia.Height.Value <= 0)
+            {
+                return false;
+            }
+
+            return MatchesMedia(selectedMedia.Width.Value, selectedMedia.Height.Value,
+                       MmToDip(expectedWidthMm), MmToDip(expectedHeightMm))
+                || MatchesMedia(selectedMedia.Height.Value, selectedMedia.Width.Value,
+                       MmToDip(expectedWidthMm), MmToDip(expectedHeightMm));
         }
 
         private static bool MatchesMedia(double actualWidth, double actualHeight, double expectedWidth, double expectedHeight)

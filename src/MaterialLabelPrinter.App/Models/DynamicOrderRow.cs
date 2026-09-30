@@ -9,11 +9,16 @@ namespace MaterialLabelPrinter.App.Models
     public sealed class DynamicOrderRow : INotifyPropertyChanged
     {
         private int? _packageQuantity;
+        private int? _boxQuantity;
         private int _labelCount;
+        private int _boxLabelCount;
         private string _splitQuantities = "";
+        private string _boxSplitQuantities = "";
         private string _date = DateTime.Now.ToString("yyMMdd");
         private string _serialNumber = "001";
         private string _flowLabelNumber = "";
+        private string _boxFlowLabelNumber = "";
+        private bool _isSelected = true;
 
         public Dictionary<string, string> Values { get; } = new Dictionary<string, string>();
 
@@ -36,6 +41,13 @@ namespace MaterialLabelPrinter.App.Models
             {
                 包装量 = quantity;
             }
+
+            if (!装箱量.HasValue &&
+                int.TryParse(this["数量"], NumberStyles.Integer, CultureInfo.InvariantCulture, out quantity) &&
+                quantity > 0)
+            {
+                装箱量 = quantity;
+            }
         }
 
         public int? 包装量
@@ -45,6 +57,17 @@ namespace MaterialLabelPrinter.App.Models
             {
                 if (_packageQuantity == value) return;
                 _packageQuantity = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public int? 装箱量
+        {
+            get => _boxQuantity;
+            set
+            {
+                if (_boxQuantity == value) return;
+                _boxQuantity = value;
                 OnPropertyChanged();
             }
         }
@@ -60,6 +83,17 @@ namespace MaterialLabelPrinter.App.Models
             }
         }
 
+        public int 装箱打印张数
+        {
+            get => _boxLabelCount;
+            set
+            {
+                if (_boxLabelCount == value) return;
+                _boxLabelCount = value;
+                OnPropertyChanged();
+            }
+        }
+
         public string 拆分数量
         {
             get => _splitQuantities;
@@ -67,6 +101,17 @@ namespace MaterialLabelPrinter.App.Models
             {
                 if (_splitQuantities == value) return;
                 _splitQuantities = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public string 装箱拆分数量
+        {
+            get => _boxSplitQuantities;
+            set
+            {
+                if (_boxSplitQuantities == value) return;
+                _boxSplitQuantities = value;
                 OnPropertyChanged();
             }
         }
@@ -107,6 +152,29 @@ namespace MaterialLabelPrinter.App.Models
             }
         }
 
+        public string 装箱流转张数
+        {
+            get => _boxFlowLabelNumber;
+            set
+            {
+                value ??= "";
+                if (_boxFlowLabelNumber == value) return;
+                _boxFlowLabelNumber = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public bool IsSelected
+        {
+            get => _isSelected;
+            set
+            {
+                if (_isSelected == value) return;
+                _isSelected = value;
+                OnPropertyChanged();
+            }
+        }
+
         public string this[string key]
         {
             get => Values.TryGetValue(key, out var value) ? value : "";
@@ -122,11 +190,15 @@ namespace MaterialLabelPrinter.App.Models
             var values = new Dictionary<string, string>(Values)
             {
                 ["包装量"] = 包装量?.ToString() ?? "",
+                ["装箱量"] = 装箱量?.ToString() ?? "",
                 ["日期"] = 日期,
                 ["流水号"] = 流水号,
                 ["流转张数"] = 流转张数,
                 ["打印张数"] = 打印张数.ToString(),
                 ["拆分数量"] = 拆分数量
+                , ["装箱打印张数"] = 装箱打印张数.ToString()
+                , ["装箱拆分数量"] = 装箱拆分数量
+                , ["装箱流转张数"] = 装箱流转张数
             };
             return values;
         }

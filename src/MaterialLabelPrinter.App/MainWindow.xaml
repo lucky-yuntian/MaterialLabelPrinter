@@ -127,7 +127,7 @@
                 </StackPanel>
 
                 <TextBlock Grid.Row="2"
-                           Text="版本：1.0.2"
+                           Text="版本：1.0.3"
                            Margin="18,0,0,20"
                            Foreground="{StaticResource TextMutedBrush}"
                            FontSize="12" />
@@ -168,6 +168,12 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE749;" Style="{StaticResource ToolbarIconStyle}" />
                                 <TextBlock Text="打印" />
+                            </StackPanel>
+                        </Button>
+                        <Button Margin="10,0,0,0" Click="PrintBoxButton_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE749;" Style="{StaticResource ToolbarIconStyle}" />
+                                <TextBlock Text="打印装箱量" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -272,6 +278,7 @@
                                                       PreviewKeyDown="RowsGrid_PreviewKeyDown"
                                                       SelectionChanged="RowsGrid_SelectionChanged"
                                                       CellEditEnding="RowsGrid_CellEditEnding"
+                                                      SelectedCellsChanged="RowsGrid_SelectedCellsChanged"
                                                       ColumnReordered="RowsGrid_ColumnReordered">
                                                     <DataGrid.ContextMenu>
                                                         <ContextMenu>
@@ -283,16 +290,17 @@
                                         </TabItem>
                                         <TabItem Header="拆分预览">
                                             <DataGrid x:Name="LabelsGrid"
-                                                      IsReadOnly="True"
+                                                      IsReadOnly="False"
                                                       CanUserAddRows="False"
                                                       AutoGenerateColumns="False"
-                                                      LoadingRow="NumberedGrid_LoadingRow">
+                                                      LoadingRow="NumberedGrid_LoadingRow"
+                                                      CellEditEnding="LabelsGrid_CellEditEnding">
                                                 <DataGrid.Columns>
                                                     <DataGridTextColumn Header="序号" IsReadOnly="True" Binding="{Binding RelativeSource={RelativeSource AncestorType=DataGridRow}, Path=Header}" Width="Auto" MinWidth="44" />
                                                     <DataGridTextColumn Header="标签序号" Binding="{Binding LabelIndex}" Width="Auto" MinWidth="72" />
                                                     <DataGridTextColumn Header="标签总数" Binding="{Binding LabelTotal}" Width="Auto" MinWidth="72" />
                                                     <DataGridTextColumn Header="流转张数" Binding="{Binding 流转张数}" Width="Auto" MinWidth="88" />
-                                                    <DataGridTextColumn Header="数量" Binding="{Binding Quantity}" Width="Auto" MinWidth="80" />
+                                                    <DataGridTextColumn Header="数量" Binding="{Binding Quantity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="Auto" MinWidth="80" />
                                                 </DataGrid.Columns>
                                             </DataGrid>
                                         </TabItem>
@@ -812,6 +820,13 @@
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel MaxWidth="720">
                                 <TextBlock Text="设置" Style="{StaticResource SectionTitleStyle}" />
+                                 <TextBlock Margin="0,8,0,14" Text="打印机驱动设置" Style="{StaticResource FieldLabelStyle}" />
+                                 <ComboBox x:Name="DriverPrinterCombo" IsEditable="True" />
+                                 <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                     <Button Content="打开驱动设置" Click="OpenDriverSettingsButton_Click" Style="{StaticResource PrimaryButtonStyle}" />
+                                     <Button Content="清除已保存驱动配置" Click="ClearDriverSettingsButton_Click" />
+                                 </StackPanel>
+                                 <TextBlock x:Name="DriverSettingsStatusText" Margin="0,8,0,16" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
                                 <TextBlock Margin="0,8,0,18"
                                            Foreground="{StaticResource TextSecondaryBrush}"
                                            Text="配置更新服务连接信息，并检查当前程序是否有新版本。" />

@@ -60,6 +60,28 @@ namespace MaterialLabelPrinter.Tests
             var document = PrintService.BuildDocument(printTemplate, splitLabels);
             AssertEqual(4, document.Pages.Count, "print document page count");
 
+            var boxRow = new DynamicOrderRow();
+            boxRow["数量"] = "300";
+            boxRow.ApplyGeneratedDefaults();
+            Assert(boxRow.IsSelected, "rows are selected by default");
+            AssertEqual(300, boxRow.装箱量, "default box quantity");
+            boxRow.包装量 = 100;
+            boxRow.装箱量 = 89;
+            var packageLabels = PackagingService.Split(boxRow);
+            var boxLabels = PackagingService.SplitBox(boxRow);
+            AssertEqual("100,100,100", boxRow.拆分数量, "package and box split are independent");
+            AssertEqual("89,89,89,33", boxRow.装箱拆分数量, "box split quantities");
+            AssertEqual(3, packageLabels.Count, "package split count remains independent");
+            AssertEqual(4, boxLabels.Count, "box split count");
+            boxLabels[3].Quantity = 31;
+            AssertEqual("31", boxLabels[3].Quantity.ToString("0.##"), "editable box split quantity");
+            var boxPrintRow = PrintService.CreatePrintRow(boxLabels[3]);
+            AssertEqual("31", boxPrintRow["数量"], "edited box quantity is printed");
+            AssertEqual("89", boxPrintRow["装箱量"], "box print row box quantity");
+            AssertEqual("300", boxPrintRow["总数量"], "box print row total quantity");
+            boxRow.IsSelected = false;
+            Assert(!boxRow.IsSelected, "row can be deselected");
+
             var layoutRow = new DynamicOrderRow();
             var visibleSpec = "WIC202-504/\u00f816.5*50.75*41.5";
             layoutRow["规格型号"] = visibleSpec;
@@ -490,9 +512,8 @@ ORDER BY Id;", connection);
                 "http://localhost:5189/api/v1/releases/abc/download",
                 UpdateService.BuildDownloadUri("http://localhost:5189", "/api/v1/releases/abc/download").AbsoluteUri,
                 "relative update download uri");
-            Assert(UpdateService.IsSafeArchiveEntry("net48/MaterialLabelPrinter.App.exe"), "safe update archive path");
-            Assert(!UpdateService.IsSafeArchiveEntry("../MaterialLabelPrinter.App.exe"), "reject parent update archive path");
-            Assert(!UpdateService.IsSafeArchiveEntry("C:/MaterialLabelPrinter.App.exe"), "reject rooted update archive path");
+            Assert(UpdateService.IsSetupPackage("windows-setup-exe"), "setup package is supported");
+            Assert(!UpdateService.IsSetupPackage("windows-directory-zip"), "directory zip is rejected");
         }
 
         private static void Assert(bool condition, string name)

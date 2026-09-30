@@ -17,6 +17,7 @@
     <Compile Remove="Services\GenericExcelParser.cs" />
     <Compile Remove="Services\PackagingService.cs" />
     <Compile Remove="Services\PrintService.cs" />
+    <Compile Remove="Services\NativePrinterMediaService.cs" />
     <Compile Remove="Services\PurchaseOrderExcelParser.cs" />
     <Compile Remove="Services\TemplateContentRenderer.cs" />
     <Compile Remove="Services\TemplateLayoutService.cs" />
@@ -25,6 +26,7 @@
 
   <ItemGroup>
     <Reference Include="ReachFramework" />
+    <Reference Include="System.Printing" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />
@@ -45,9 +47,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\MaterialLabelPrinter.Core\MaterialLabelPrinter.Core.csproj" />
+    <ProjectReference Include="..\MaterialLabelPrinter.Core\MaterialLabelPrinter.Core.csproj">
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
+    </ProjectReference>
     <ProjectReference Include="..\MaterialLabelPrinter.Updater\MaterialLabelPrinter.Updater.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <SkipGetTargetFrameworkProperties>true</SkipGetTargetFrameworkProperties>
     </ProjectReference>
   </ItemGroup>
 

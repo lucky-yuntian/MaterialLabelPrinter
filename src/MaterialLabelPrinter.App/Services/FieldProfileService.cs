@@ -247,6 +247,7 @@ VALUES
             yield return Field("计划到货日期", "计划到货日期", "计划到货日期,到货日期,交货日期", "Date", false, false, "2026-06-30");
             yield return Field("备注1", "备注1", "备注,备注1", "Text", false, false, "");
             yield return Field("备注2", "备注2", "备注,备注2", "Text", false, false, "");
+            yield return Field("装箱量", "装箱量", "装箱量,每箱数量", "Number", false, false, "300");
         }
 
         private static FieldDefinitionConfig Field(string key, string displayName, string aliases, string type, bool required, bool keyField, string example, string scope = "Detail")

@@ -41,15 +41,19 @@ namespace MaterialLabelPrinter.App
                 new FieldDefinition("备注1", "备注1", "备注", ""),
                 new FieldDefinition("备注2", "备注2", "备注", ""),
                 new FieldDefinition("包装量", "包装量", "每包数量", "300"),
+                new FieldDefinition("装箱量", "装箱量", "每箱数量", "300"),
                 new FieldDefinition("打印张数", "打印张数", "标签张数", "4"),
                 new FieldDefinition("拆分数量", "拆分数量", "每张标签数量列表", "300,300,300,100"),
+                new FieldDefinition("装箱打印张数", "装箱打印张数", "装箱标签张数", "4"),
+                new FieldDefinition("装箱拆分数量", "装箱拆分数量", "每箱标签数量列表", "300,300,300,100"),
                 new FieldDefinition("本张数量", "本张数量", "当前标签数量", "300"),
                 new FieldDefinition("总数量", "总数量", "原始总数量", "1000"),
                 new FieldDefinition("标签序号", "标签序号", "当前标签序号", "1"),
                 new FieldDefinition("标签总张数", "标签总张数", "当前明细标签总张数", "4"),
                 new FieldDefinition("日期", "日期", "程序生成日期，格式为 yyMMdd", "260908"),
                 new FieldDefinition("流水号", "流水号", "程序生成的三位流水号", "001"),
-                new FieldDefinition("流转张数", "流转张数", "当前标签序号/标签总数", "1/4")
+                new FieldDefinition("流转张数", "流转张数", "当前包装标签序号/标签总数", "1/4"),
+                new FieldDefinition("装箱流转张数", "装箱流转张数", "当前装箱标签序号/标签总数", "1/4")
             };
         }
 

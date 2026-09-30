@@ -9,7 +9,6 @@ namespace MaterialLabelPrinter.App.Services
     {
         public ObservableCollection<LabelTemplate> LoadTemplates()
         {
-            EnsureSeedTemplate();
             var templates = new ObservableCollection<LabelTemplate>();
             using var connection = DatabaseService.OpenConnection();
             using var command = new SQLiteCommand("SELECT Id, Name, IsDefault, PaperWidth, PaperHeight, PrintWidthMm, PrintHeightMm FROM LabelTemplates ORDER BY IsDefault DESC, Name;", connection);

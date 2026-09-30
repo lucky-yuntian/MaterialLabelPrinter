@@ -54,12 +54,32 @@ namespace MaterialLabelPrinter.App.Services
 
         public static IReadOnlyList<DynamicPrintLabel> Split(DynamicOrderRow row)
         {
+            return Split(row, false);
+        }
+
+        public static IReadOnlyList<DynamicPrintLabel> SplitBox(DynamicOrderRow row)
+        {
+            return Split(row, true);
+        }
+
+        private static IReadOnlyList<DynamicPrintLabel> Split(DynamicOrderRow row, bool isBoxSplit)
+        {
             row.ApplyGeneratedDefaults();
-            if (!row.包装量.HasValue || row.包装量.Value <= 0)
+            var splitQuantity = isBoxSplit ? row.装箱量 : row.包装量;
+            if (!splitQuantity.HasValue || splitQuantity.Value <= 0)
             {
-                row.打印张数 = 0;
-                row.拆分数量 = "";
-                row.流转张数 = "";
+                if (isBoxSplit)
+                {
+                    row.装箱打印张数 = 0;
+                    row.装箱拆分数量 = "";
+                    row.装箱流转张数 = "";
+                }
+                else
+                {
+                    row.打印张数 = 0;
+                    row.拆分数量 = "";
+                    row.流转张数 = "";
+                }
                 return Array.Empty<DynamicPrintLabel>();
             }
 
@@ -67,21 +87,17 @@ namespace MaterialLabelPrinter.App.Services
             if (!decimal.TryParse(totalText, NumberStyles.Any, CultureInfo.InvariantCulture, out var total) &&
                 !decimal.TryParse(totalText, NumberStyles.Any, CultureInfo.CurrentCulture, out total))
             {
-                row.打印张数 = 0;
-                row.拆分数量 = "";
-                row.流转张数 = "";
+                SetSplitValues(row, isBoxSplit, Array.Empty<DynamicPrintLabel>());
                 return Array.Empty<DynamicPrintLabel>();
             }
 
             if (total <= 0)
             {
-                row.打印张数 = 0;
-                row.拆分数量 = "";
-                row.流转张数 = "";
+                SetSplitValues(row, isBoxSplit, Array.Empty<DynamicPrintLabel>());
                 return Array.Empty<DynamicPrintLabel>();
             }
 
-            var packageQuantity = row.包装量.Value;
+            var packageQuantity = splitQuantity.Value;
             var labels = new List<DynamicPrintLabel>();
             var remaining = total;
             var index = 1;
@@ -92,7 +108,8 @@ namespace MaterialLabelPrinter.App.Services
                 {
                     SourceRow = row,
                     LabelIndex = index,
-                    Quantity = current
+                    Quantity = current,
+                    IsBoxSplit = isBoxSplit
                 });
                 remaining -= current;
                 index++;
@@ -103,10 +120,31 @@ namespace MaterialLabelPrinter.App.Services
                 label.LabelTotal = labels.Count;
             }
 
-            row.打印张数 = labels.Count;
-            row.拆分数量 = string.Join(",", labels.Select(x => x.Quantity.ToString("0.##")));
-            row.流转张数 = labels.Count > 0 ? $"1/{labels.Count}" : "";
+            SetSplitValues(row, isBoxSplit, labels);
             return labels;
+        }
+
+        public static void UpdateSplitValues(DynamicOrderRow row, IReadOnlyList<DynamicPrintLabel> labels)
+        {
+            var rowLabels = labels.Where(x => ReferenceEquals(x.SourceRow, row)).ToList();
+            SetSplitValues(row, rowLabels.Count > 0 && rowLabels[0].IsBoxSplit, rowLabels);
+        }
+
+        private static void SetSplitValues(DynamicOrderRow row, bool isBoxSplit, IReadOnlyList<DynamicPrintLabel> labels)
+        {
+            var quantities = string.Join(",", labels.Select(x => x.Quantity.ToString("0.##", CultureInfo.InvariantCulture)));
+            if (isBoxSplit)
+            {
+                row.装箱打印张数 = labels.Count;
+                row.装箱拆分数量 = quantities;
+                row.装箱流转张数 = labels.Count > 0 ? $"1/{labels.Count}" : "";
+            }
+            else
+            {
+                row.打印张数 = labels.Count;
+                row.拆分数量 = quantities;
+                row.流转张数 = labels.Count > 0 ? $"1/{labels.Count}" : "";
+            }
         }
     }
 }

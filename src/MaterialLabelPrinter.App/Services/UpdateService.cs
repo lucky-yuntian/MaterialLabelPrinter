@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -83,9 +82,9 @@ namespace MaterialLabelPrinter.App.Services
         public async Task<string> DownloadAndValidateAsync(string serverUrl, UpdateManifest manifest)
         {
             if (manifest == null) throw new ArgumentNullException(nameof(manifest));
-            if (!string.Equals(manifest.PackageType, "windows-directory-zip", StringComparison.OrdinalIgnoreCase))
+            if (!IsSetupPackage(manifest.PackageType))
             {
-                throw new InvalidOperationException("当前更新不是 Windows 目录更新包。");
+                throw new InvalidOperationException("当前发布包不是 Windows setup.exe 安装包，请重新发布 Windows 安装包。");
             }
             if (manifest.FileSize <= 0) throw new InvalidOperationException("更新包大小无效。");
             if (string.IsNullOrWhiteSpace(manifest.Sha256)) throw new InvalidOperationException("更新包缺少 SHA-256。");
@@ -93,7 +92,7 @@ namespace MaterialLabelPrinter.App.Services
 
             var directory = Path.Combine(Path.GetTempPath(), "MaterialLabelPrinter", "Updates");
             Directory.CreateDirectory(directory);
-            var packagePath = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".zip");
+            var packagePath = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".exe");
             try
             {
                 var uri = BuildDownloadUri(serverUrl, manifest.DownloadUrl);
@@ -166,21 +165,11 @@ namespace MaterialLabelPrinter.App.Services
                 }
             }
 
-            ValidateZip(packagePath);
         }
 
-        public static void ValidateZip(string packagePath)
+        public static bool IsSetupPackage(string? packageType)
         {
-            using (var archive = ZipFile.OpenRead(packagePath))
-            {
-                foreach (var entry in archive.Entries)
-                {
-                    if (!IsSafeArchiveEntry(entry.FullName))
-                    {
-                        throw new InvalidOperationException("更新 ZIP 包含不安全的路径。");
-                    }
-                }
-            }
+            return string.Equals(packageType, "windows-setup-exe", StringComparison.OrdinalIgnoreCase);
         }
 
         public static bool IsSafeArchiveEntry(string entryName)

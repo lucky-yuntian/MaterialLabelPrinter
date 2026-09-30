@@ -14,6 +14,10 @@ namespace MaterialLabelPrinter.App
             base.OnStartup(e);
             DispatcherUnhandledException += App_DispatcherUnhandledException;
 
+            var mainWindow = new MainWindow();
+            MainWindow = mainWindow;
+            mainWindow.Show();
+
             try
             {
                 DatabaseService.Initialize();

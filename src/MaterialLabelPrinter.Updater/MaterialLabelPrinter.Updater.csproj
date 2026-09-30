@@ -6,10 +6,14 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <AssemblyName>MaterialLabelPrinter.Updater</AssemblyName>
+    <StartupObject>MaterialLabelPrinter.Updater.Program</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
-    <Reference Include="System.IO.Compression" />
-    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MaterialLabelPrinter.Core\MaterialLabelPrinter.Core.csproj" />
   </ItemGroup>
 </Project>

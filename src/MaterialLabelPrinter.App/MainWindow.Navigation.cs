@@ -17,6 +17,8 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using MaterialLabelPrinter.App.Models;
 using MaterialLabelPrinter.App.Services;
+using MaterialLabelPrinter.Core.Models;
+using System.Web.Script.Serialization;
 using ZXing;
 
 namespace MaterialLabelPrinter.App
@@ -31,6 +33,29 @@ namespace MaterialLabelPrinter.App
         private void GeneralSettingsButton_Click(object sender, RoutedEventArgs e)
         {
             RootTabs.SelectedIndex = 2;
+        }
+
+        private void OpenDriverSettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            var printerName = DriverPrinterCombo.Text.Trim();
+            if (string.IsNullOrWhiteSpace(printerName))
+            {
+                DriverSettingsStatusText.Text = "请先选择打印机。";
+                return;
+            }
+            try
+            {
+                var bytes = NativePrinterMediaService.ShowDriverSettings(new System.Windows.Interop.WindowInteropHelper(this).Handle, printerName);
+                _settingsService.SavePrinterDevMode(printerName, Convert.ToBase64String(bytes));
+                DriverSettingsStatusText.Text = "已保存驱动配置：" + printerName;
+            }
+            catch (Exception ex) { DriverSettingsStatusText.Text = ex.Message; }
+        }
+
+        private void ClearDriverSettingsButton_Click(object sender, RoutedEventArgs e)
+        {
+            _settingsService.ClearPrinterDevMode();
+            DriverSettingsStatusText.Text = "已清除保存的驱动配置。";
         }
 
         private void ShowHomeTab()
@@ -252,32 +277,43 @@ namespace MaterialLabelPrinter.App
                 SaveUpdateSettingsButton_Click(sender, e);
                 if (UpdateStatusText.Text.StartsWith("保存失败：", StringComparison.Ordinal)) return;
 
-                UpdateStatusText.Text = "正在下载并校验更新包...";
-                var packagePath = await _updateService.DownloadAndValidateAsync(
-                    _settingsService.UpdateServerUrl,
-                    manifest);
+                if (!UpdateService.IsSetupPackage(manifest.PackageType))
+                    throw new InvalidOperationException("当前发布包不是 Windows setup.exe 安装包，请重新发布 Windows 安装包。");
+
                 var updaterPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MaterialLabelPrinter.Updater.exe");
-                var mainPath = Process.GetCurrentProcess().MainModule?.FileName;
-                if (!File.Exists(updaterPath) || string.IsNullOrWhiteSpace(mainPath))
+                if (!File.Exists(updaterPath))
                     throw new InvalidOperationException("当前程序目录缺少独立更新器。");
 
-                var arguments = string.Join(" ", new[]
+                var root = Path.Combine(Path.GetTempPath(), "MaterialLabelPrinter", "updates", Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(root);
+                var taskPath = Path.Combine(root, "update.json");
+                var task = new UpdateTask
                 {
-                    QuoteUpdaterArgument("--package"), QuoteUpdaterArgument(packagePath),
-                    QuoteUpdaterArgument("--target"), QuoteUpdaterArgument(AppDomain.CurrentDomain.BaseDirectory),
-                    QuoteUpdaterArgument("--main"), QuoteUpdaterArgument(mainPath!),
-                    QuoteUpdaterArgument("--pid"), QuoteUpdaterArgument(Process.GetCurrentProcess().Id.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                });
+                    DownloadUrl = UpdateService.BuildDownloadUri(_settingsService.UpdateServerUrl, manifest.DownloadUrl).ToString(),
+                    SigningKeyUrl = UpdateService.BuildDownloadUri(_settingsService.UpdateServerUrl, "/api/v1/signing-key").ToString(),
+                    PackageFileName = string.IsNullOrWhiteSpace(manifest.FileName) ? "setup.exe" : Path.GetFileName(manifest.FileName),
+                    FileSize = manifest.FileSize,
+                    Sha256 = manifest.Sha256,
+                    Signature = manifest.Signature,
+                    ParentProcessId = Process.GetCurrentProcess().Id,
+                    CurrentVersion = GetCurrentAppVersion()
+                };
+                File.WriteAllText(taskPath, new JavaScriptSerializer().Serialize(task), new UTF8Encoding(false));
+                var copiedUpdater = Path.Combine(root, "MaterialLabelPrinter.Updater.exe");
+                File.Copy(updaterPath, copiedUpdater, true);
+                var corePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MaterialLabelPrinter.Core.dll");
+                if (!File.Exists(corePath)) throw new InvalidOperationException("当前程序目录缺少更新器依赖文件。");
+                File.Copy(corePath, Path.Combine(root, "MaterialLabelPrinter.Core.dll"), true);
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = updaterPath,
-                    Arguments = arguments,
-                    WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
+                    FileName = copiedUpdater,
+                    Arguments = QuoteUpdaterArgument("--task") + " " + QuoteUpdaterArgument(taskPath),
+                    WorkingDirectory = root,
                     UseShellExecute = false,
                     CreateNoWindow = true
                 });
 
-                UpdateStatusText.Text = "更新包已校验，程序即将重启完成更新。";
+                UpdateStatusText.Text = "更新任务已创建，安装程序即将启动。";
                 Application.Current.Shutdown();
             }
             catch (Exception ex)
@@ -320,7 +356,7 @@ namespace MaterialLabelPrinter.App
 
         private static string GetCurrentAppVersion()
         {
-            return System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
+            return System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.3";
         }
 
         private void CollapseSettingsCardButton_Click(object sender, RoutedEventArgs e)

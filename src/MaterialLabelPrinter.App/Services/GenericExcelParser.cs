@@ -240,6 +240,12 @@ namespace MaterialLabelPrinter.App.Services
 
         private static bool IsHeaderField(FieldDefinitionConfig field)
         {
+            if (field.Key == "包装量" || field.Key == "装箱量" || field.Key == "打印张数" || field.Key == "拆分数量"
+                || field.Key == "装箱打印张数" || field.Key == "装箱拆分数量" || field.Key == "日期"
+                || field.Key == "流水号" || field.Key == "流转张数" || field.Key == "装箱流转张数")
+            {
+                return false;
+            }
             return string.Equals(field.FieldScope, "Header", StringComparison.OrdinalIgnoreCase);
         }
 
